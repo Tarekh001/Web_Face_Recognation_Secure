@@ -430,7 +430,7 @@ const OpdPage = () => {
       </div>
 
       {/* Ringkasan & Filter Cepat Per Kategori */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      {/* <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {[
           { key: 'ALL', label: 'Semua Unit', count: categoryCounts.ALL, icon: Compass },
           { key: 'OPD_INDUK', label: 'OPD Induk', count: categoryCounts.OPD_INDUK, icon: Building2 },
@@ -471,7 +471,7 @@ const OpdPage = () => {
             </button>
           );
         })}
-      </div>
+      </div> */}
 
       {/* Tabel & Kartu Responsif Master OPD */}
       <div className="surface-card overflow-hidden">
@@ -599,7 +599,7 @@ const OpdPage = () => {
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
-                          {renderKategoriBadge(o.kategori_unit)}
+                          {/* {renderKategoriBadge(o.kategori_unit)} */}
                           <span className="inline-block font-mono text-[11px] font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-300 tabular-nums">
                             {kode}
                           </span>
@@ -724,11 +724,10 @@ const OpdPage = () => {
                       {(o.jumlah_pegawai_spot ?? 0).toLocaleString('id-ID')} Pegawai SPOT
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded font-semibold border ${
-                        hasCoords
-                          ? 'bg-emerald-50 text-emerald-900 border-emerald-300 font-mono tabular-nums'
-                          : 'bg-slate-100 text-slate-700 border-slate-300'
-                      }`}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded font-semibold border ${hasCoords
+                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 font-mono tabular-nums'
+                        : 'bg-slate-100 text-slate-700 border-slate-300'
+                        }`}
                     >
                       <MapPin size={11} aria-hidden="true" />
                       {hasCoords
