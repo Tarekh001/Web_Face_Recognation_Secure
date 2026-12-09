@@ -15,6 +15,11 @@ import {
   Loader2,
   Navigation,
   ShieldCheck,
+  Eye,
+  Pencil,
+  Lock,
+  Clock,
+  CheckCircle2,
 } from 'lucide-react';
 import API_BASE from '../config/api';
 import {
@@ -39,6 +44,19 @@ const DEFAULT_CENTER = [-6.2088, 106.8456];
 const getAuthHeaders = () => ({
   headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` },
 });
+
+const EMPTY_FORM = {
+  nama_kegiatan: '',
+  keterangan: '',
+  alamat_lokasi: '',
+  latitude_target: '',
+  longitude_target: '',
+  radius_toleransi: 100,
+  tanggal_mulai: '',
+  tanggal_selesai: '',
+  jam_mulai: '',
+  jam_selesai: '',
+};
 
 const MapController = ({ position, radius, onMapClick }) => {
   const map = useMap();
@@ -83,27 +101,20 @@ const JadwalKegiatan = () => {
   const userRole = localStorage.getItem('user_role');
   const isSuperAdmin = userRole === 'super_admin';
 
-  const [activeTab, setActiveTab] = useState('global'); // 'global' | 'internal'
+  const [activeTab, setActiveTab] = useState(() => (isSuperAdmin ? 'global' : 'internal'));
   const [kegiatanList, setKegiatanList] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Creation Modal State
+  // Create / Edit Modal State
   const [showForm, setShowForm] = useState(false);
+  const [editingKegiatan, setEditingKegiatan] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    nama_kegiatan: '',
-    keterangan: '',
-    alamat_lokasi: '',
-    latitude_target: '',
-    longitude_target: '',
-    radius_toleransi: 100,
-    tanggal_mulai: '',
-    tanggal_selesai: '',
-    jam_mulai: '',
-    jam_selesai: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [isGeocoding, setIsGeocoding] = useState(false);
+
+  // Read-only Detail Modal State
+  const [detailKegiatan, setDetailKegiatan] = useState(null);
 
   // OPD Invitation State
   const [opdList, setOpdList] = useState([]);
@@ -115,23 +126,15 @@ const JadwalKegiatan = () => {
 
   const resetForm = useCallback(() => {
     setShowForm(false);
-    setFormData({
-      nama_kegiatan: '',
-      keterangan: '',
-      alamat_lokasi: '',
-      latitude_target: '',
-      longitude_target: '',
-      radius_toleransi: 100,
-      tanggal_mulai: '',
-      tanggal_selesai: '',
-      jam_mulai: '',
-      jam_selesai: '',
-    });
+    setEditingKegiatan(null);
+    setFormData(EMPTY_FORM);
     setSelectedOpdIds([]);
     setOpdSearch('');
+    setIsGlobalToggle(false);
   }, []);
 
   useModalEscape(showForm, resetForm);
+  useModalEscape(Boolean(detailKegiatan), () => setDetailKegiatan(null));
 
   const formatDate = (d) => {
     if (!d) return '-';
@@ -146,6 +149,11 @@ const JadwalKegiatan = () => {
     }
   };
 
+  const canManageRow = (row) => {
+    if (typeof row?.can_manage === 'boolean') return row.can_manage;
+    return isSuperAdmin;
+  };
+
   const fetchKegiatan = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg('');
@@ -154,7 +162,9 @@ const JadwalKegiatan = () => {
       setKegiatanList(Array.isArray(res.data) ? res.data : res.data.data || []);
     } catch (err) {
       console.error('Gagal mengambil data kegiatan:', err);
-      setErrorMsg(err.response?.data?.error || 'Tidak dapat memuat daftar jadwal kegiatan dari server.');
+      setErrorMsg(
+        err.response?.data?.error || 'Tidak dapat memuat daftar jadwal kegiatan dari server.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -173,11 +183,7 @@ const JadwalKegiatan = () => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = res.data?.data || res.data;
-      if (Array.isArray(data)) {
-        setOpdList(data);
-      } else {
-        setOpdList([]);
-      }
+      setOpdList(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Gagal mengambil daftar OPD:', err);
       setOpdList([]);
@@ -194,20 +200,31 @@ const JadwalKegiatan = () => {
   }, [showForm, fetchOpdList]);
 
   const openCreationModal = () => {
-    setFormData({
-      nama_kegiatan: '',
-      keterangan: '',
-      alamat_lokasi: '',
-      latitude_target: '',
-      longitude_target: '',
-      radius_toleransi: 100,
-      tanggal_mulai: '',
-      tanggal_selesai: '',
-      jam_mulai: '',
-      jam_selesai: '',
-    });
-    setIsGlobalToggle(isSuperAdmin);
+    setEditingKegiatan(null);
+    setFormData(EMPTY_FORM);
+    setIsGlobalToggle(isSuperAdmin && activeTab === 'global');
     setSelectedOpdIds([]);
+    setOpdSearch('');
+    setShowForm(true);
+  };
+
+  const openEditModal = (row) => {
+    setDetailKegiatan(null);
+    setEditingKegiatan(row);
+    setFormData({
+      nama_kegiatan: row.nama_kegiatan || '',
+      keterangan: row.keterangan || '',
+      alamat_lokasi: row.alamat_lokasi || '',
+      latitude_target: row.latitude_target ?? '',
+      longitude_target: row.longitude_target ?? '',
+      radius_toleransi: row.radius_toleransi ?? 100,
+      tanggal_mulai: row.tanggal_mulai || '',
+      tanggal_selesai: row.tanggal_selesai || '',
+      jam_mulai: row.jam_mulai || '',
+      jam_selesai: row.jam_selesai || '',
+    });
+    setIsGlobalToggle(isSuperAdmin ? Boolean(row.is_global) : false);
+    setSelectedOpdIds(Array.isArray(row.invited_opds) ? row.invited_opds.map((o) => o.id) : []);
     setOpdSearch('');
     setShowForm(true);
   };
@@ -287,7 +304,23 @@ const JadwalKegiatan = () => {
         text: 'Tanggal mulai dan tanggal selesai wajib diisi.',
       });
     }
-    if (!isGlobalToggle && selectedOpdIds.length === 0) {
+    if (formData.tanggal_selesai < formData.tanggal_mulai) {
+      return notifyAlert({
+        icon: 'warning',
+        title: 'Peringatan',
+        text: 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+      });
+    }
+    if (formData.jam_mulai && formData.jam_selesai && formData.jam_selesai <= formData.jam_mulai) {
+      return notifyAlert({
+        icon: 'warning',
+        title: 'Peringatan',
+        text: 'Jam selesai harus lebih besar dari jam mulai.',
+      });
+    }
+
+    const effectiveIsGlobal = isSuperAdmin ? isGlobalToggle : false;
+    if (isSuperAdmin && !effectiveIsGlobal && selectedOpdIds.length === 0) {
       return notifyAlert({
         icon: 'warning',
         title: 'Peringatan',
@@ -310,22 +343,33 @@ const JadwalKegiatan = () => {
         tanggal_selesai: formData.tanggal_selesai,
         jam_mulai: formData.jam_mulai || null,
         jam_selesai: formData.jam_selesai || null,
-        is_global: isGlobalToggle,
-        invited_opd_ids: isGlobalToggle ? [] : selectedOpdIds,
+        is_global: effectiveIsGlobal,
+        invited_opd_ids: effectiveIsGlobal ? [] : selectedOpdIds,
       };
-      await axios.post(`${API_BASE}/kegiatan`, payload, getAuthHeaders());
-      notifyAlert({
-        icon: 'success',
-        title: 'Berhasil',
-        text: 'Jadwal kegiatan berhasil ditambahkan.',
-        timer: 1800,
-      });
+
+      if (editingKegiatan) {
+        await axios.put(`${API_BASE}/kegiatan/${editingKegiatan.id}`, payload, getAuthHeaders());
+        notifyAlert({
+          icon: 'success',
+          title: 'Berhasil',
+          text: 'Jadwal kegiatan berhasil diperbarui.',
+          timer: 1800,
+        });
+      } else {
+        await axios.post(`${API_BASE}/kegiatan`, payload, getAuthHeaders());
+        notifyAlert({
+          icon: 'success',
+          title: 'Berhasil',
+          text: 'Jadwal kegiatan berhasil ditambahkan.',
+          timer: 1800,
+        });
+      }
       resetForm();
       fetchKegiatan();
     } catch (err) {
       notifyAlert({
         icon: 'error',
-        title: 'Gagal Menambahkan',
+        title: editingKegiatan ? 'Gagal Memperbarui' : 'Gagal Menambahkan',
         text: err.response?.data?.error || err.message,
       });
     } finally {
@@ -374,26 +418,108 @@ const JadwalKegiatan = () => {
   const internalEvents = kegiatanList.filter((k) => k.is_global !== true);
   const activeEvents = activeTab === 'global' ? globalEvents : internalEvents;
 
+  const renderHostBadge = (row) => {
+    const manageable = canManageRow(row);
+    if (row.is_global) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-300">
+          <Globe size={11} aria-hidden="true" />
+          <span>Global Pemda</span>
+        </span>
+      );
+    }
+    if (manageable && !isSuperAdmin) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
+          <CheckCircle2 size={11} aria-hidden="true" />
+          <span>Penyelenggara: OPD Anda</span>
+        </span>
+      );
+    }
+    if (!manageable) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-900 border border-amber-300">
+          <Building2 size={11} aria-hidden="true" />
+          <span>Undangan dari {row.opd_pembuat_nama || 'OPD Penyelenggara'}</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
+        <Building2 size={11} aria-hidden="true" />
+        <span>Penyelenggara: {row.opd_pembuat_nama || 'OPD'}</span>
+      </span>
+    );
+  };
+
+  const renderRowActions = (row) => {
+    const manageable = canManageRow(row);
+    return (
+      <div className="flex flex-wrap items-center justify-center md:justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => setDetailKegiatan(row)}
+          aria-label={`Lihat detail kegiatan ${row.nama_kegiatan}`}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-bold text-slate-800 bg-white hover:bg-slate-100 active:bg-slate-200 active:translate-y-px rounded-lg transition-all border border-slate-400"
+        >
+          <Eye size={14} aria-hidden="true" />
+          <span>Detail</span>
+        </button>
+
+        {manageable ? (
+          <>
+            <button
+              type="button"
+              onClick={() => openEditModal(row)}
+              aria-label={`Edit kegiatan ${row.nama_kegiatan}`}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 active:translate-y-px rounded-lg transition-all border border-blue-300"
+            >
+              <Pencil size={14} aria-hidden="true" />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDelete(row.id, row.nama_kegiatan)}
+              aria-label={`Hapus kegiatan ${row.nama_kegiatan}`}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 active:bg-red-200 active:translate-y-px rounded-lg transition-all border border-red-300"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Hapus</span>
+            </button>
+          </>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg border border-slate-300 select-none"
+            title="Kegiatan ini dikelola oleh penyelenggara dan hanya dapat dilihat"
+          >
+            <Lock size={13} aria-hidden="true" />
+            <span>Hanya Baca</span>
+          </span>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {/* Header & Kontrol Tab */}
-      <div className="surface-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="surface-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 shrink-0">
             <CalendarDays size={20} aria-hidden="true" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
               Jadwal Kegiatan Luar Kantor ({kegiatanList.length})
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
               Kelola jadwal kegiatan dinas luar dan area geofencing{' '}
-              {isSuperAdmin ? 'seluruh OPD Pemerintah Daerah' : 'instansi OPD Anda'}
+              {isSuperAdmin ? 'seluruh OPD Pemerintah Daerah' : 'instansi OPD Anda serta undangan masuk'}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
           <div
             role="tablist"
             aria-label="Cakupan Jadwal Kegiatan"
@@ -404,7 +530,7 @@ const JadwalKegiatan = () => {
               role="tab"
               aria-selected={activeTab === 'global'}
               onClick={() => setActiveTab('global')}
-              className={`inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md text-xs font-bold transition-all active:translate-y-px ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md text-xs font-bold transition-all active:translate-y-px ${
                 activeTab === 'global'
                   ? 'bg-blue-700 text-white'
                   : 'text-slate-700 hover:bg-slate-200'
@@ -428,7 +554,7 @@ const JadwalKegiatan = () => {
               role="tab"
               aria-selected={activeTab === 'internal'}
               onClick={() => setActiveTab('internal')}
-              className={`inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md text-xs font-bold transition-all active:translate-y-px ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-md text-xs font-bold transition-all active:translate-y-px ${
                 activeTab === 'internal'
                   ? 'bg-blue-700 text-white'
                   : 'text-slate-700 hover:bg-slate-200'
@@ -448,35 +574,28 @@ const JadwalKegiatan = () => {
             </button>
           </div>
 
-          {activeTab === 'internal' && !isSuperAdmin && (
-            <button type="button" onClick={openCreationModal} className="gov-btn-primary text-xs">
-              <Plus size={16} aria-hidden="true" />
-              <span>Tambah Kegiatan Internal</span>
-            </button>
-          )}
-          {activeTab === 'global' && isSuperAdmin && (
-            <button type="button" onClick={openCreationModal} className="gov-btn-primary text-xs">
-              <Plus size={16} aria-hidden="true" />
-              <span>Buat Kegiatan Global</span>
-            </button>
-          )}
+          <button type="button" onClick={openCreationModal} className="gov-btn-primary text-xs">
+            <Plus size={16} aria-hidden="true" />
+            <span>{isSuperAdmin ? 'Buat Kegiatan' : 'Tambah Kegiatan Internal'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Tabel Data Jadwal Kegiatan */}
+      {/* Daftar Jadwal Kegiatan: Tabel Desktop (>= md) & Kartu Mobile (< md) */}
       <div className="surface-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-slate-50 border-b border-slate-300 text-slate-700 text-xs font-bold uppercase tracking-wider">
+        {/* Tampilan Desktop / Tablet */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="gov-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3.5 w-12 text-center">No</th>
-                <th className="px-4 py-3.5">Nama dan Lokasi Kegiatan</th>
-                <th className="px-4 py-3.5">Jadwal dan Radius</th>
-                <th className="px-4 py-3.5 text-center">Cakupan dan Kehadiran</th>
-                <th className="px-4 py-3.5 text-center w-32">Aksi</th>
+                <th scope="col" className="w-12 text-center">No</th>
+                <th scope="col">Nama, Penyelenggara, dan Lokasi</th>
+                <th scope="col">Jadwal dan Radius</th>
+                <th scope="col" className="text-center">Cakupan dan Kehadiran</th>
+                <th scope="col" className="text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-sm text-slate-800">
+            <tbody>
               {isLoading ? (
                 <TableLoadingRow colSpan={5} label="Memuat jadwal kegiatan dinas luar..." />
               ) : errorMsg ? (
@@ -493,19 +612,23 @@ const JadwalKegiatan = () => {
                           ? 'Belum Ada Kegiatan Lintas OPD'
                           : 'Belum Ada Kegiatan Internal OPD'}
                       </p>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-slate-600 leading-relaxed">
                         {activeTab === 'global'
                           ? 'Kegiatan global yang dijadwalkan untuk seluruh instansi akan tampil di tabel ini.'
                           : 'Jadwalkan kegiatan dinas luar internal agar pegawai dapat melakukan presensi berbasis lokasi.'}
                       </p>
-                      {activeTab === 'internal' && !isSuperAdmin && (
+                      {(isSuperAdmin || activeTab === 'internal') && (
                         <button
                           type="button"
                           onClick={openCreationModal}
                           className="gov-btn-primary text-xs mt-1"
                         >
                           <Plus size={15} aria-hidden="true" />
-                          <span>Tambah Kegiatan Internal Pertama</span>
+                          <span>
+                            {isSuperAdmin
+                              ? 'Buat Kegiatan Pertama'
+                              : 'Tambah Kegiatan Internal Pertama'}
+                          </span>
                         </button>
                       )}
                     </div>
@@ -513,12 +636,15 @@ const JadwalKegiatan = () => {
                 </tr>
               ) : (
                 activeEvents.map((row, idx) => (
-                  <tr key={row.id || idx} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-3.5 text-center text-slate-600 font-mono text-xs tabular-nums">
+                  <tr key={row.id || idx}>
+                    <td className="text-center text-slate-600 font-mono text-xs tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <span className="font-bold text-slate-900 text-sm block">
+                    <td className="px-4 py-3.5 max-w-md">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        {renderHostBadge(row)}
+                      </div>
+                      <span className="font-bold text-slate-900 text-sm block leading-snug">
                         {row.nama_kegiatan}
                       </span>
                       {row.keterangan && (
@@ -529,21 +655,24 @@ const JadwalKegiatan = () => {
                       {row.alamat_lokasi && (
                         <span className="text-xs text-slate-700 flex items-center gap-1.5 mt-1">
                           <MapPin size={12} className="text-blue-700 shrink-0" aria-hidden="true" />
-                          <span>{row.alamat_lokasi}</span>
+                          <span className="truncate">{row.alamat_lokasi}</span>
                         </span>
                       )}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="text-xs sm:text-sm font-semibold text-slate-900">
+                      <div className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
                         {formatDate(row.tanggal_mulai)}
                       </div>
-                      <div className="text-xs text-slate-600">
+                      <div className="text-xs text-slate-600 tabular-nums">
                         s.d. {formatDate(row.tanggal_selesai)}
                       </div>
                       <div className="flex flex-wrap gap-1.5 mt-1.5">
                         {(row.jam_mulai || row.jam_selesai) && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300 tabular-nums">
-                            {row.jam_mulai || '-'} s.d. {row.jam_selesai || '-'}
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300 tabular-nums">
+                            <Clock size={11} aria-hidden="true" />
+                            <span>
+                              {row.jam_mulai || '-'} s.d. {row.jam_selesai || '-'}
+                            </span>
                           </span>
                         )}
                         {row.radius_toleransi && (
@@ -571,31 +700,242 @@ const JadwalKegiatan = () => {
                         {row.jumlah_hadir ?? 0} Hadir
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-center">
-                      <div className="flex items-center justify-center">
-                        {((activeTab === 'global' && isSuperAdmin) ||
-                          (activeTab === 'internal' && !isSuperAdmin)) && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(row.id, row.nama_kegiatan)}
-                            aria-label={`Hapus kegiatan ${row.nama_kegiatan}`}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 active:bg-red-200 active:translate-y-px rounded-lg transition-all border border-red-300"
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            <span>Hapus</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
+                    <td className="px-4 py-3.5 text-right">{renderRowActions(row)}</td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Tampilan Kartu Mobile (< md) */}
+        <div className="md:hidden divide-y divide-slate-200">
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center py-12 px-4 gap-2 text-slate-700" role="status">
+              <Loader2 size={22} className="animate-spin text-blue-700" aria-hidden="true" />
+              <span className="text-xs font-semibold">Memuat jadwal kegiatan dinas luar...</span>
+            </div>
+          ) : errorMsg ? (
+            <div className="p-4">
+              <ErrorBanner message={errorMsg} onRetry={fetchKegiatan} />
+            </div>
+          ) : activeEvents.length === 0 ? (
+            <div className="text-center py-12 px-4 flex flex-col items-center gap-2.5">
+              <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-600">
+                <CalendarDays size={22} aria-hidden="true" />
+              </div>
+              <p className="text-sm font-bold text-slate-900">
+                {activeTab === 'global'
+                  ? 'Belum Ada Kegiatan Lintas OPD'
+                  : 'Belum Ada Kegiatan Internal OPD'}
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-xs">
+                {activeTab === 'global'
+                  ? 'Kegiatan global yang dijadwalkan untuk seluruh instansi akan tampil di sini.'
+                  : 'Jadwalkan kegiatan dinas luar internal agar pegawai dapat melakukan presensi berbasis lokasi.'}
+              </p>
+            </div>
+          ) : (
+            activeEvents.map((row, idx) => (
+              <article key={row.id || idx} className="p-4 space-y-3 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {renderHostBadge(row)}
+                  <span className="text-xs font-bold text-emerald-800 tabular-nums inline-flex items-center gap-1">
+                    <Users size={12} aria-hidden="true" />
+                    {row.jumlah_hadir ?? 0} Hadir
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
+                    {row.nama_kegiatan}
+                  </h3>
+                  {row.keterangan && (
+                    <p className="text-xs text-slate-600 mt-1 line-clamp-2">{row.keterangan}</p>
+                  )}
+                  {row.alamat_lokasi && (
+                    <p className="text-xs text-slate-700 flex items-start gap-1.5 mt-1.5">
+                      <MapPin size={13} className="text-blue-700 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{row.alamat_lokasi}</span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-semibold bg-slate-100 text-slate-800 border border-slate-300 tabular-nums">
+                    <CalendarDays size={12} aria-hidden="true" />
+                    {formatDate(row.tanggal_mulai)} s.d. {formatDate(row.tanggal_selesai)}
+                  </span>
+                  {(row.jam_mulai || row.jam_selesai) && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300 tabular-nums">
+                      <Clock size={12} aria-hidden="true" />
+                      {row.jam_mulai || '-'} s.d. {row.jam_selesai || '-'}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold bg-amber-50 text-amber-900 border border-amber-300">
+                    <Building2 size={12} aria-hidden="true" />
+                    {row.is_global ? 'Semua OPD' : `${row.jumlah_opd_diundang ?? 0} OPD`}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-2">
+                  {renderRowActions(row)}
+                </div>
+              </article>
+            ))
+          )}
+        </div>
       </div>
 
-      {/* MODAL PEMBUATAN JADWAL KEGIATAN */}
+      {/* MODAL DETAIL JADWAL KEGIATAN (HANYA BACA UNTUK SEMUA PERAN) */}
+      {detailKegiatan && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-start justify-center bg-slate-900/60 overflow-y-auto py-6 px-4"
+          onClick={() => setDetailKegiatan(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-detail-kegiatan-title"
+            className="surface-modal w-full max-w-2xl overflow-hidden my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-slate-900 text-white">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Detail Jadwal Kegiatan
+                </p>
+                <h2
+                  id="modal-detail-kegiatan-title"
+                  className="text-base font-extrabold truncate mt-0.5"
+                >
+                  {detailKegiatan.nama_kegiatan}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailKegiatan(null)}
+                aria-label="Tutup detail kegiatan"
+                className="gov-icon-btn text-slate-300 hover:text-white hover:bg-slate-800 shrink-0"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {renderHostBadge(detailKegiatan)}
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 tabular-nums">
+                  <Users size={13} aria-hidden="true" />
+                  <span>{detailKegiatan.jumlah_hadir ?? 0} Peserta Hadir</span>
+                </span>
+              </div>
+
+              {detailKegiatan.keterangan && (
+                <div className="surface-panel p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Keterangan Kegiatan
+                  </p>
+                  <p className="text-sm text-slate-800 leading-relaxed">
+                    {detailKegiatan.keterangan}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="surface-panel p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Jadwal Pelaksanaan
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums">
+                    {formatDate(detailKegiatan.tanggal_mulai)} s.d.{' '}
+                    {formatDate(detailKegiatan.tanggal_selesai)}
+                  </p>
+                  <p className="text-xs text-slate-700 font-mono mt-1 tabular-nums">
+                    Pukul: {detailKegiatan.jam_mulai || '00:00'} s.d.{' '}
+                    {detailKegiatan.jam_selesai || '23:59'} WIB
+                  </p>
+                </div>
+
+                <div className="surface-panel p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
+                    Lokasi dan Geofencing
+                  </p>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {detailKegiatan.alamat_lokasi || 'Lokasi belum dicantumkan'}
+                  </p>
+                  <p className="text-xs text-slate-700 font-mono mt-1 tabular-nums">
+                    Radius: {detailKegiatan.radius_toleransi ?? 100} meter
+                    {detailKegiatan.latitude_target != null &&
+                    detailKegiatan.longitude_target != null
+                      ? ` (${detailKegiatan.latitude_target}, ${detailKegiatan.longitude_target})`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="surface-panel p-3.5 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  Instansi OPD Terundang
+                </p>
+                {detailKegiatan.is_global ? (
+                  <p className="text-xs font-semibold text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                    Kegiatan Global: Seluruh instansi OPD dapat mengikuti kegiatan ini.
+                  </p>
+                ) : Array.isArray(detailKegiatan.invited_opds) &&
+                  detailKegiatan.invited_opds.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {detailKegiatan.invited_opds.map((opd) => (
+                      <span
+                        key={opd.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-white text-slate-800 border border-slate-300"
+                      >
+                        <Building2 size={12} className="text-blue-700 shrink-0" aria-hidden="true" />
+                        <span>{opd.nama_opd}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600">Tidak ada daftar OPD terundang.</p>
+                )}
+              </div>
+
+              {!canManageRow(detailKegiatan) && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex items-start gap-2.5">
+                  <Lock size={16} className="text-amber-900 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-xs text-amber-950 leading-relaxed">
+                    Kegiatan ini dibuat oleh <b>{detailKegiatan.opd_pembuat_nama}</b>. Instansi Anda
+                    tercatat sebagai peserta undangan sehingga perubahan dan penghapusan hanya dapat
+                    dilakukan oleh penyelenggara atau Super Admin.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setDetailKegiatan(null)}
+                  className="gov-btn-secondary"
+                >
+                  Tutup
+                </button>
+                {canManageRow(detailKegiatan) && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(detailKegiatan)}
+                    className="gov-btn-primary"
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    <span>Edit Kegiatan</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PEMBUATAN / EDIT JADWAL KEGIATAN */}
       {showForm && (
         <div
           className="fixed inset-0 z-[9999] flex items-start justify-center bg-slate-900/60 overflow-y-auto py-6 px-4"
@@ -609,12 +949,17 @@ const JadwalKegiatan = () => {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header Modal */}
-            <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 bg-slate-900 text-white">
               <h2 id="modal-kegiatan-title" className="text-base font-extrabold flex items-center gap-2.5">
-                {isSuperAdmin ? (
+                {editingKegiatan ? (
+                  <>
+                    <Pencil size={18} aria-hidden="true" />
+                    <span>Edit Jadwal Kegiatan</span>
+                  </>
+                ) : isSuperAdmin ? (
                   <>
                     <Globe size={18} aria-hidden="true" />
-                    <span>Buat Kegiatan Global Lintas OPD</span>
+                    <span>Buat Jadwal Kegiatan</span>
                   </>
                 ) : (
                   <>
@@ -633,7 +978,7 @@ const JadwalKegiatan = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
               <div>
                 <label
                   htmlFor="kegiatan-nama"
@@ -674,7 +1019,7 @@ const JadwalKegiatan = () => {
                 />
               </div>
 
-              {/* Tanggal (Responsif Mobile 1 Kolom -> Tablet 2 Kolom) */}
+              {/* Tanggal */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label
@@ -759,7 +1104,7 @@ const JadwalKegiatan = () => {
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <label htmlFor="kegiatan-alamat" className="sr-only">
                       Alamat Lokasi Kegiatan
                     </label>
@@ -789,7 +1134,7 @@ const JadwalKegiatan = () => {
                 </div>
 
                 <div
-                  className="rounded-lg overflow-hidden border border-slate-400 relative z-0"
+                  className="rounded-lg overflow-hidden border border-slate-400 relative z-0 w-full"
                   style={{ height: 220 }}
                 >
                   <MapContainer
@@ -867,13 +1212,13 @@ const JadwalKegiatan = () => {
                 </div>
               </div>
 
-              {/* Seksi B: Undangan OPD (Khusus Admin OPD) */}
-              {!isSuperAdmin && (
-                <div className="space-y-3">
-                  <p className="block text-xs font-bold text-slate-800">
-                    Cakupan Undangan Instansi OPD
-                  </p>
+              {/* Seksi B: Cakupan & Undangan OPD */}
+              <div className="space-y-3">
+                <p className="block text-xs font-bold text-slate-800">
+                  Cakupan Undangan Instansi OPD
+                </p>
 
+                {isSuperAdmin ? (
                   <div className="p-1 bg-slate-100 rounded-lg grid grid-cols-1 sm:grid-cols-2 gap-1 border border-slate-300">
                     <button
                       type="button"
@@ -907,146 +1252,157 @@ const JadwalKegiatan = () => {
                       )}
                     </button>
                   </div>
+                ) : (
+                  <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-4 py-3 flex items-start gap-2.5">
+                    <CheckCircle2
+                      size={16}
+                      className="text-emerald-800 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs text-emerald-950 leading-relaxed">
+                      Instansi OPD Anda otomatis diikutsertakan sebagai penyelenggara. Centang OPD
+                      lain di bawah bila ingin mengundang instansi tamu.
+                    </p>
+                  </div>
+                )}
 
-                  {!isGlobalToggle && (
-                    <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
-                      <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2.5">
-                        <div>
-                          <label htmlFor="opd-invite-search" className="sr-only">
-                            Cari Nama atau Kode OPD
-                          </label>
-                          <div className="relative">
-                            <Search
-                              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
-                              size={15}
-                              aria-hidden="true"
-                            />
-                            <input
-                              id="opd-invite-search"
-                              type="text"
-                              placeholder="Cari nama atau kode OPD..."
-                              value={opdSearch}
-                              onChange={(e) => setOpdSearch(e.target.value)}
-                              className="gov-input pl-9 text-xs"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs text-slate-700 tabular-nums">
-                            Terpilih: <b className="text-blue-800">{selectedOpdIds.length}</b> dari{' '}
-                            {filteredOpdList.length} OPD
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedOpdIds(filteredOpdList.map((o) => o.id))}
-                              className="min-h-[44px] px-3 py-1.5 text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-300 rounded-lg transition-colors"
-                            >
-                              Pilih Semua
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedOpdIds([])}
-                              className="min-h-[44px] px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-400 rounded-lg transition-colors"
-                            >
-                              Reset Pilihan
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="p-2">
-                        <ErrorBanner message={opdError} onRetry={fetchOpdList} />
-                      </div>
-
-                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-200">
-                        {isLoadingOpd ? (
-                          <div
-                            className="flex flex-col items-center justify-center py-10 gap-2 text-slate-700"
-                            role="status"
-                          >
-                            <Loader2
-                              size={20}
-                              className="animate-spin text-blue-700"
-                              aria-hidden="true"
-                            />
-                            <span className="text-xs font-semibold">Memuat daftar OPD...</span>
-                          </div>
-                        ) : filteredOpdList.length > 0 ? (
-                          filteredOpdList.map((o) => {
-                            const isSel = selectedOpdIds.includes(o.id);
-                            return (
-                              <label
-                                key={o.id}
-                                className={`flex items-center justify-between gap-3 min-h-[44px] px-3.5 py-2 transition-colors ${
-                                  isSel ? 'bg-blue-50' : 'hover:bg-slate-50'
-                                }`}
-                              >
-                                <span className="flex items-center gap-3 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={isSel}
-                                    onChange={() => handleToggleOpd(o.id)}
-                                    className="w-4 h-4 rounded accent-blue-700 shrink-0"
-                                  />
-                                  <span
-                                    className={`text-xs truncate ${
-                                      isSel
-                                        ? 'text-blue-950 font-bold'
-                                        : 'text-slate-800 font-medium'
-                                    }`}
-                                  >
-                                    {o.nama_opd || o.nama}
-                                  </span>
-                                </span>
-                                <span className="font-mono text-[11px] text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded shrink-0">
-                                  {o.kode_opd || o.kode || '-'}
-                                </span>
-                              </label>
-                            );
-                          })
-                        ) : (
-                          <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
-                            <Building2
-                              size={22}
-                              className="text-slate-600 mb-2"
-                              aria-hidden="true"
-                            />
-                            <p className="text-xs font-bold text-slate-900">
-                              Instansi OPD Tidak Ditemukan
-                            </p>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              {opdSearch
-                                ? `Tidak ada hasil pencarian untuk "${opdSearch}".`
-                                : 'Data instansi OPD belum tersedia.'}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {isGlobalToggle && (
-                    <div className="bg-blue-50 border border-blue-300 rounded-xl p-4 flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-blue-100 border border-blue-200 text-blue-800 flex items-center justify-center shrink-0">
-                        <ShieldCheck size={18} aria-hidden="true" />
-                      </div>
+                {(!isSuperAdmin || !isGlobalToggle) && (
+                  <div className="border border-slate-300 rounded-xl overflow-hidden bg-white">
+                    <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2.5">
                       <div>
-                        <p className="text-xs font-bold text-blue-950">
-                          Kegiatan Global (Seluruh OPD)
-                        </p>
-                        <p className="text-xs text-blue-900 mt-0.5 leading-relaxed">
-                          Seluruh personel ASN dan Non-ASN dari semua instansi OPD yang terdaftar dapat melakukan presensi pada kegiatan ini.
-                        </p>
+                        <label htmlFor="opd-invite-search" className="sr-only">
+                          Cari Nama atau Kode OPD
+                        </label>
+                        <div className="relative">
+                          <Search
+                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600 pointer-events-none"
+                            size={15}
+                            aria-hidden="true"
+                          />
+                          <input
+                            id="opd-invite-search"
+                            type="text"
+                            placeholder="Cari nama atau kode OPD..."
+                            value={opdSearch}
+                            onChange={(e) => setOpdSearch(e.target.value)}
+                            className="gov-input pl-9 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-slate-700 tabular-nums">
+                          Terpilih: <b className="text-blue-800">{selectedOpdIds.length}</b> dari{' '}
+                          {filteredOpdList.length} OPD
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOpdIds(filteredOpdList.map((o) => o.id))}
+                            className="min-h-[44px] px-3 py-1.5 text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-300 rounded-lg transition-colors"
+                          >
+                            Pilih Semua
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOpdIds([])}
+                            className="min-h-[44px] px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-400 rounded-lg transition-colors"
+                          >
+                            Reset Pilihan
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  )}
-                </div>
-              )}
+
+                    <div className="p-2">
+                      <ErrorBanner message={opdError} onRetry={fetchOpdList} />
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-200">
+                      {isLoadingOpd ? (
+                        <div
+                          className="flex flex-col items-center justify-center py-10 gap-2 text-slate-700"
+                          role="status"
+                        >
+                          <Loader2
+                            size={20}
+                            className="animate-spin text-blue-700"
+                            aria-hidden="true"
+                          />
+                          <span className="text-xs font-semibold">Memuat daftar OPD...</span>
+                        </div>
+                      ) : filteredOpdList.length > 0 ? (
+                        filteredOpdList.map((o) => {
+                          const isSel = selectedOpdIds.includes(o.id);
+                          return (
+                            <label
+                              key={o.id}
+                              className={`flex items-center justify-between gap-3 min-h-[44px] px-3.5 py-2 transition-colors ${
+                                isSel ? 'bg-blue-50' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <span className="flex items-center gap-3 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isSel}
+                                  onChange={() => handleToggleOpd(o.id)}
+                                  className="w-4 h-4 rounded accent-blue-700 shrink-0"
+                                />
+                                <span
+                                  className={`text-xs truncate ${
+                                    isSel ? 'text-blue-950 font-bold' : 'text-slate-800 font-medium'
+                                  }`}
+                                >
+                                  {o.nama_opd || o.nama}
+                                </span>
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded shrink-0">
+                                {o.kode_opd || o.kode || '-'}
+                              </span>
+                            </label>
+                          );
+                        })
+                      ) : (
+                        <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                          <Building2
+                            size={22}
+                            className="text-slate-600 mb-2"
+                            aria-hidden="true"
+                          />
+                          <p className="text-xs font-bold text-slate-900">
+                            Instansi OPD Tidak Ditemukan
+                          </p>
+                          <p className="text-xs text-slate-600 mt-0.5">
+                            {opdSearch
+                              ? `Tidak ada hasil pencarian untuk "${opdSearch}".`
+                              : 'Data instansi OPD belum tersedia.'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {isSuperAdmin && isGlobalToggle && (
+                  <div className="bg-blue-50 border border-blue-300 rounded-xl p-4 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-blue-100 border border-blue-200 text-blue-800 flex items-center justify-center shrink-0">
+                      <ShieldCheck size={18} aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-blue-950">
+                        Kegiatan Global (Seluruh OPD)
+                      </p>
+                      <p className="text-xs text-blue-900 mt-0.5 leading-relaxed">
+                        Seluruh personel ASN dan Non-ASN dari semua instansi OPD yang terdaftar dapat
+                        melakukan presensi pada kegiatan ini.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Tombol Simpan / Batal */}
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
                 <button type="button" onClick={resetForm} className="gov-btn-secondary">
                   Batal
                 </button>
@@ -1058,8 +1414,12 @@ const JadwalKegiatan = () => {
                     </>
                   ) : (
                     <>
-                      <Plus size={15} aria-hidden="true" />
-                      <span>Simpan Kegiatan</span>
+                      {editingKegiatan ? (
+                        <Pencil size={15} aria-hidden="true" />
+                      ) : (
+                        <Plus size={15} aria-hidden="true" />
+                      )}
+                      <span>{editingKegiatan ? 'Simpan Perubahan' : 'Simpan Kegiatan'}</span>
                     </>
                   )}
                 </button>

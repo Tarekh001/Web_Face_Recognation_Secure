@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Executive Civic Navy Base (#0B1120) matching portal design tokens, legible on light and dark browser tabs -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0B1120" stroke="#1D4ED8" stroke-width="2.5" />
+
+  <!-- 4-Corner Biometric Viewfinder Brackets -->
+  <path d="M13 23V17C13 14.7909 14.7909 13 17 13H23" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M41 13H47C49.2091 13 51 14.7909 51 17V23" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M13 41V47C13 49.2091 14.7909 51 17 51H23" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M51 41V47C51 49.2091 49.2091 51 47 51H41" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Minimalist Face Recognition Features (High legibility at 16x16) -->
+  <circle cx="25" cy="26.5" r="2.6" fill="#FFFFFF" />
+  <circle cx="39" cy="26.5" r="2.6" fill="#FFFFFF" />
+  <path d="M32 25.5V32.5C32 33.4 31.3 34 30.4 34H29.5" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M24.5 39.5C26.5 42.2 29.1 43.5 32 43.5C34.9 43.5 37.5 42.2 39.5 39.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" />
+
+  <!-- Civic Blue Biometric Scan Line (Single deliberate brand accent #3B82F6) -->
+  <line x1="17" y1="32" x2="47" y2="32" stroke="#3B82F6" stroke-width="2.5" stroke-linecap="round" opacity="0.95" />
+</svg>
