@@ -124,6 +124,7 @@ const DailyAttendanceReportView = ({
   const [selectedProofRow, setSelectedProofRow] = useState(null);
 
   const effectiveRole = fixedRole || roleFilter;
+  const canFilterOpd = isSuperAdmin || opdList.length > 1;
 
   useEffect(() => {
     const token = localStorage.getItem('access_token');
@@ -131,12 +132,11 @@ const DailyAttendanceReportView = ({
       .get(`${API_BASE}/jam-kerja`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => setShiftList(Array.isArray(res.data) ? res.data : res.data?.data || []))
       .catch(() => {});
-    if (!isSuperAdmin) return;
     axios
       .get(`${API_BASE}/opd`, { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => setOpdList(Array.isArray(res.data) ? res.data : res.data?.data || []))
       .catch(() => {});
-  }, [isSuperAdmin]);
+  }, []);
 
   const fetchReports = useCallback(async (silent = false) => {
     const token = localStorage.getItem('access_token');
@@ -153,7 +153,7 @@ const DailyAttendanceReportView = ({
       if (statusFilter) params.status_filter = statusFilter;
       if (effectiveRole) params.role = effectiveRole;
       if (selectedShiftId) params.jam_kerja_id = selectedShiftId;
-      if (isSuperAdmin && selectedOpdId) params.opd_id = selectedOpdId;
+      if (canFilterOpd && selectedOpdId) params.opd_id = selectedOpdId;
 
       const res = await axios.get(`${API_BASE}/report`, {
         params,
@@ -208,7 +208,7 @@ const DailyAttendanceReportView = ({
     statusFilter,
     effectiveRole,
     selectedShiftId,
-    isSuperAdmin,
+    canFilterOpd,
     selectedOpdId,
   ]);
 
@@ -268,7 +268,7 @@ const DailyAttendanceReportView = ({
       if (statusFilter) params.status_filter = statusFilter;
       if (effectiveRole) params.role = effectiveRole;
       if (selectedShiftId) params.jam_kerja_id = selectedShiftId;
-      if (isSuperAdmin && selectedOpdId) params.opd_id = selectedOpdId;
+      if (canFilterOpd && selectedOpdId) params.opd_id = selectedOpdId;
 
       const res = await axios.get(`${API_BASE}/report`, {
         params,
@@ -523,8 +523,8 @@ const DailyAttendanceReportView = ({
             </div>
           </div>
 
-          {/* Filter OPD (Super Admin) */}
-          {isSuperAdmin && (
+          {/* Filter OPD (Super Admin & Admin Multi-OPD) */}
+          {canFilterOpd && (
             <div className="min-w-0">
               <label
                 htmlFor={`${uid}-opd`}
@@ -672,7 +672,7 @@ const DailyAttendanceReportView = ({
                             {rowRole !== 'non_asn' && row.jam_masuk && (
                               <SpotSyncPill row={row} />
                             )}
-                            {isSuperAdmin && row.nama_opd && (
+                            {canFilterOpd && row.nama_opd && (
                               <span
                                 className="text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded-md truncate max-w-[180px]"
                                 title={row.nama_opd}

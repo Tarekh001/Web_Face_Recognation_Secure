@@ -23,8 +23,9 @@ import {
   Clock,
   Loader2,
   Camera,
+  Building2,
 } from 'lucide-react';
-import { getInitials } from './AttendancePhotoModal';
+import { getInitials, resolvePhotoUrl } from './AttendancePhotoModal';
 import {
   useModalEscape,
   TableLoadingRow,
@@ -43,12 +44,203 @@ const toTitleCase = (str) => {
     .join(' ');
 };
 
+const AuthReferenceImage = ({ nip, alt }) => {
+  const [refState, setRefState] = useState({ nip: null, url: null });
+
+  useEffect(() => {
+    if (!nip) return undefined;
+    let active = true;
+    let objUrl = null;
+    const token = localStorage.getItem('access_token');
+    axios
+      .get(`${API_BASE}/users/${encodeURIComponent(nip)}/reference-photo`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob',
+      })
+      .then((res) => {
+        if (!active) return;
+        objUrl = URL.createObjectURL(res.data);
+        setRefState({ nip, url: objUrl });
+      })
+      .catch(() => {
+        if (active) setRefState({ nip, url: null });
+      });
+    return () => {
+      active = false;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [nip]);
+
+  const loading = Boolean(nip) && refState.nip !== nip;
+  const url = nip && refState.nip === nip ? refState.url : null;
+
+  if (loading) return <div className="w-full h-full bg-slate-800 animate-pulse" />;
+  if (!url) {
+    return (
+      <div className="w-full h-full flex items-center justify-center text-xs font-semibold text-slate-300 p-4 text-center">
+        Foto induk belum tersedia
+      </div>
+    );
+  }
+  return <img src={url} alt={alt} className="w-full h-full object-contain bg-slate-950" />;
+};
+
+const FaceChangeReviewModal = ({ req, isSuperAdmin, onClose, onReviewed }) => {
+  const [reviewNote, setReviewNote] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useModalEscape(true, onClose);
+
+  const handleAction = async (action) => {
+    setIsSubmitting(true);
+    const token = localStorage.getItem('access_token');
+    try {
+      const res = await axios.put(
+        `${API_BASE}/face-change-requests/${req.id}`,
+        { action, review_note: reviewNote },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      notifyAlert({
+        icon: 'success',
+        title: action === 'approve' ? 'Pengajuan Disetujui' : 'Pengajuan Ditolak',
+        text: res.data?.message || 'Status pengajuan berhasil diperbarui.',
+        timer: 2000,
+      });
+      onReviewed();
+      onClose();
+    } catch (err) {
+      notifyAlert({
+        icon: 'error',
+        title: 'Gagal Memproses Pengajuan',
+        text: err.response?.data?.error || 'Terjadi kendala saat meninjau pengajuan.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 bg-slate-950/70 flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Tinjau perubahan wajah ${req.nama_lengkap}`}
+    >
+      <div
+        className="surface-modal w-full max-w-3xl max-h-[90dvh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 bg-[#0B1120] text-white flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-extrabold">Tinjau Pengajuan Perubahan Wajah</h3>
+            <p className="text-xs text-slate-300 font-mono mt-0.5 tabular-nums">
+              {req.nama_lengkap} | {req.nip} | Kemiripan: {req.similarity_pct}%
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup dialog tinjauan"
+            className="gov-icon-btn text-slate-300 hover:text-white hover:bg-slate-800"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Foto Induk Lama
+              </p>
+              <div className="w-full aspect-square rounded-xl overflow-hidden bg-slate-900 border border-slate-300">
+                <AuthReferenceImage nip={req.nip} alt={`Foto lama ${req.nama_lengkap}`} />
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-red-800 mb-1.5">
+                Foto Pengajuan Baru ({req.similarity_pct}% Mirip)
+              </p>
+              <div className="w-full aspect-square rounded-xl overflow-hidden bg-slate-900 border-2 border-red-400">
+                {req.new_photo_urls && req.new_photo_urls[0] ? (
+                  <img
+                    src={resolvePhotoUrl(req.new_photo_urls[0])}
+                    alt={`Foto baru ${req.nama_lengkap}`}
+                    className="w-full h-full object-contain bg-slate-950"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-slate-300">
+                    Foto pengajuan tidak tersedia
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs space-y-1">
+            <p className="font-bold text-amber-900">
+              Alasan Pengajuan (oleh {req.requester_name} [{req.requester_role}]):
+            </p>
+            <p className="text-slate-800 leading-relaxed">{req.reason}</p>
+          </div>
+
+          {isSuperAdmin && req.status === 'pending' && (
+            <div>
+              <label htmlFor="review-note-input" className="block text-xs font-bold text-slate-800 mb-1.5">
+                Catatan Peninjauan Super Admin (Opsional)
+              </label>
+              <textarea
+                id="review-note-input"
+                rows={2}
+                value={reviewNote}
+                onChange={(e) => setReviewNote(e.target.value)}
+                placeholder="Contoh: Sesuai surat keterangan perubahan fisik atau ditolak karena wajah berbeda."
+                className="gov-input min-h-[72px]"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2.5">
+          <button type="button" onClick={onClose} className="gov-btn-secondary">
+            Tutup
+          </button>
+          {isSuperAdmin && req.status === 'pending' && (
+            <>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleAction('reject')}
+                className="gov-btn-danger"
+              >
+                Tolak Pengajuan
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleAction('approve')}
+                className="gov-btn-primary"
+              >
+                Setujui Perubahan
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const EditEmployeeModal = ({ user, opdList, idLabel, modalTitle, onClose, onSaved }) => {
   const uid = useId();
   const webcamRef = useRef(null);
+  const currentRole = localStorage.getItem('user_role');
   const [editName, setEditName] = useState(user.nama);
   const [editOpdId, setEditOpdId] = useState(user.opd_id || '');
   const [reRegisterFace, setReRegisterFace] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonRequired, setReasonRequired] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [isModelsLoaded, setIsModelsLoaded] = useState(false);
   const [modelError, setModelError] = useState('');
@@ -129,6 +321,9 @@ const EditEmployeeModal = ({ user, opdList, idLabel, modalTitle, onClose, onSave
     const fd = new FormData();
     fd.append('name', editName);
     fd.append('opd_id', editOpdId);
+    if (reason.trim()) {
+      fd.append('reason', reason.trim());
+    }
     if (reRegisterFace && capturedPhotos.length >= 5) {
       capturedPhotos.forEach((b, i) => fd.append('photos', b, `face_${i}.jpg`));
     }
@@ -136,20 +331,46 @@ const EditEmployeeModal = ({ user, opdList, idLabel, modalTitle, onClose, onSave
       const res = await axios.put(`${API_BASE}/users/update/${user.nip}`, fd, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
       });
-      notifyAlert({
-        icon: 'success',
-        title: 'Berhasil Diperbarui',
-        text: res.data.message || 'Data pegawai berhasil diperbarui.',
-        timer: 2000,
-      });
+      if (res.status === 202 || res.data?.requires_super_admin_approval) {
+        notifyAlert({
+          icon: 'info',
+          title: 'Menunggu Persetujuan Super Admin',
+          text:
+            res.data?.message ||
+            'Wajah baru terdeteksi berbeda. Pengajuan telah dikirim ke antrean Super Admin Diskominfo.',
+        });
+      } else {
+        notifyAlert({
+          icon: 'success',
+          title: 'Berhasil Diperbarui',
+          text: res.data.message || 'Data pegawai berhasil diperbarui.',
+          timer: 2000,
+        });
+      }
       onSaved();
       onClose();
     } catch (err) {
-      notifyAlert({
-        icon: 'error',
-        title: 'Gagal Menyimpan',
-        text: err.response?.data?.error || 'Terjadi kendala saat menyimpan perubahan.',
-      });
+      const errData = err.response?.data || {};
+      if (errData.requires_reason) {
+        setReasonRequired(true);
+        notifyAlert({
+          icon: 'warning',
+          title: 'Alasan Wajib Diisi',
+          text: errData.error || 'Wajah baru berbeda dengan foto induk. Isi alasan pengajuan minimal 10 karakter.',
+        });
+      } else if (err.response?.status === 409) {
+        notifyAlert({
+          icon: 'error',
+          title: 'Wajah Duplikat Terdeteksi',
+          text: errData.error || 'Wajah ini sudah terdaftar pada identitas pegawai lain.',
+        });
+      } else {
+        notifyAlert({
+          icon: 'error',
+          title: 'Gagal Menyimpan',
+          text: errData.error || 'Terjadi kendala saat menyimpan perubahan.',
+        });
+      }
     } finally {
       setIsSaving(false);
     }
@@ -268,6 +489,30 @@ const EditEmployeeModal = ({ user, opdList, idLabel, modalTitle, onClose, onSave
                     </span>
                   </div>
                 ))}
+
+                {currentRole !== 'super_admin' && (
+                  <div className="mt-2">
+                    <label
+                      htmlFor={`${uid}-reason`}
+                      className={`block text-xs font-bold mb-1 ${reasonRequired ? 'text-red-800' : 'text-slate-800'}`}
+                    >
+                      Alasan Pembaruan Wajah {reasonRequired ? '(Wajib min. 10 karakter)' : '(Wajib bila wajah berbeda < 70%)'}
+                    </label>
+                    <textarea
+                      id={`${uid}-reason`}
+                      rows={2}
+                      value={reason}
+                      onChange={(e) => {
+                        setReason(e.target.value);
+                        if (reasonRequired && e.target.value.trim().length >= 10) setReasonRequired(false);
+                      }}
+                      placeholder="Contoh: Perubahan kacamata / kondisi fisik resmi pegawai."
+                      className={`gov-input min-h-[68px] text-xs ${
+                        reasonRequired ? 'border-red-600 ring-2 ring-red-200' : ''
+                      }`}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -386,6 +631,10 @@ const RoleBadge = ({ role, isNonAsnPage }) => {
       label: 'ASN / Admin OPD',
       cls: 'bg-slate-100 text-slate-800 border-slate-300',
     },
+    operator_perangkat: {
+      label: 'Operator Perangkat',
+      cls: 'bg-cyan-50 text-cyan-900 border-cyan-300',
+    },
     asn: {
       label: 'ASN',
       cls: 'bg-blue-50 text-blue-800 border-blue-200',
@@ -441,9 +690,16 @@ const EmployeeDirectoryView = ({
 }) => {
   const uid = useId();
   const isNonAsnPage = roleParam === 'non_asn';
+  const currentRole = localStorage.getItem('user_role');
+  const isSuperAdmin = currentRole === 'super_admin';
+  const isAdminOpd = currentRole === 'admin_opd';
 
+  const [activeTab, setActiveTab] = useState('directory');
   const [employees, setEmployees] = useState([]);
+  const [faceRequests, setFaceRequests] = useState([]);
+  const [reviewingReq, setReviewingReq] = useState(null);
   const [opdList, setOpdList] = useState([]);
+  const [selectedOpdId, setSelectedOpdId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -488,12 +744,26 @@ const EmployeeDirectoryView = ({
     }
   }, []);
 
+  const fetchFaceRequests = useCallback(async () => {
+    const token = localStorage.getItem('access_token');
+    try {
+      const res = await axios.get(`${API_BASE}/face-change-requests`, {
+        params: { status: 'all' },
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setFaceRequests(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Abaikan jika endpoint belum tersedia
+    }
+  }, []);
+
   useEffect(() => {
     fetchEmployees(false);
     fetchOPDList();
+    fetchFaceRequests();
     const i = setInterval(() => fetchEmployees(true), 20000);
     return () => clearInterval(i);
-  }, [fetchEmployees, fetchOPDList]);
+  }, [fetchEmployees, fetchOPDList, fetchFaceRequests]);
 
   const totalCount = employees.length;
   const hadirCount = employees.filter((a) => a.status_hari_ini === 'Hadir').length;
@@ -509,35 +779,46 @@ const EmployeeDirectoryView = ({
         (a.nip || '').toLowerCase().includes(q) ||
         (a.opd || '').toLowerCase().includes(q);
       const matchStatus = !statusFilter || a.status_hari_ini === statusFilter;
-      return matchSearch && matchStatus;
+      const matchOpd = !selectedOpdId || String(a.opd_id) === String(selectedOpdId);
+      return matchSearch && matchStatus && matchOpd;
     });
-  }, [employees, searchQuery, statusFilter]);
+  }, [employees, searchQuery, statusFilter, selectedOpdId]);
 
   const totalPages = Math.max(1, Math.ceil(filteredList.length / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedList = filteredList.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
 
   const handleDelete = async (id, nama) => {
+    const isSoftDeactivate = isAdminOpd && !isNonAsnPage;
     const ok = await confirmAction({
-      title: `Hapus Data ${isNonAsnPage ? 'Non-ASN' : 'ASN'}?`,
-      text: `Data biometrik dan akun milik "${nama}" akan dihapus secara permanen.`,
-      confirmText: 'Ya, Hapus',
+      title: isSoftDeactivate
+        ? 'Nonaktifkan Akun ASN?'
+        : `Hapus Data ${isNonAsnPage ? 'Non-ASN' : 'ASN'}?`,
+      text: isSoftDeactivate
+        ? `Akun "${nama}" akan dinonaktifkan sementara (baseline vektor tetap tersimpan demi keamanan). Hapus permanen hanya dapat dilakukan Super Admin.`
+        : `Data biometrik dan akun milik "${nama}" akan dihapus secara permanen.`,
+      confirmText: isSoftDeactivate ? 'Ya, Nonaktifkan' : 'Ya, Hapus',
     });
     if (!ok) return;
 
     const token = localStorage.getItem('access_token');
     try {
-      await axios.delete(`${API_BASE}/users/${id}`, {
+      const res = await axios.delete(`${API_BASE}/users/${id}`, {
         params: { role: isNonAsnPage ? 'non_asn' : 'asn' },
         headers: { Authorization: `Bearer ${token}` },
       });
-      notifyAlert({ icon: 'success', title: 'Data Terhapus', timer: 1600 });
+      notifyAlert({
+        icon: 'success',
+        title: isSoftDeactivate ? 'Akun Dinonaktifkan' : 'Data Terhapus',
+        text: res.data?.message || '',
+        timer: 1800,
+      });
       fetchEmployees(false);
     } catch (err) {
       notifyAlert({
         icon: 'error',
-        title: 'Gagal Menghapus',
-        text: err.response?.data?.error || 'Data pegawai gagal dihapus.',
+        title: isSoftDeactivate ? 'Gagal Menonaktifkan' : 'Gagal Menghapus',
+        text: err.response?.data?.error || err.response?.data?.message || 'Operasi gagal.',
       });
     }
   };
@@ -575,8 +856,124 @@ const EmployeeDirectoryView = ({
     setCurrentPage(1);
   };
 
+  const pendingFaceReqCount = faceRequests.filter((r) => r.status === 'pending').length;
+
   return (
     <div className="space-y-5">
+      {/* Switch Tab Direktori vs Antrean Pengajuan Ganti Wajah */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('directory')}
+          className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+            activeTab === 'directory'
+              ? 'bg-blue-700 text-white border-blue-700'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          Daftar {isNonAsnPage ? 'Pegawai Non-ASN' : 'Pegawai ASN'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('requests');
+            fetchFaceRequests();
+          }}
+          className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border transition-colors tabular-nums ${
+            activeTab === 'requests'
+              ? 'bg-blue-700 text-white border-blue-700'
+              : pendingFaceReqCount > 0
+                ? 'bg-amber-50 text-amber-900 border-amber-400 hover:bg-amber-100'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+          }`}
+        >
+          <span>Pengajuan Ganti Wajah</span>
+          <span className="px-1.5 py-0.5 rounded bg-black/10 text-[11px]">{pendingFaceReqCount}</span>
+        </button>
+      </div>
+
+      {activeTab === 'requests' && (
+        <div className="surface-card overflow-hidden">
+          <div className="gov-table-toolbar">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              Antrean Persetujuan Perubahan Wajah (&lt; 70% Kemiripan)
+            </h3>
+            <span className="text-xs font-semibold text-slate-700 tabular-nums">
+              Total <b>{faceRequests.length}</b> pengajuan
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="gov-table min-w-[820px]">
+              <thead>
+                <tr>
+                  <th>Pegawai</th>
+                  <th>Unit Kerja</th>
+                  <th>Kemiripan</th>
+                  <th>Alasan</th>
+                  <th>Status</th>
+                  <th className="text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {faceRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-12 text-center text-xs text-slate-600">
+                      Belum ada pengajuan perubahan wajah dalam antrean.
+                    </td>
+                  </tr>
+                ) : (
+                  faceRequests.map((req) => (
+                    <tr key={req.id}>
+                      <td>
+                        <div className="font-bold text-slate-900">{req.nama_lengkap}</div>
+                        <div className="text-xs font-mono text-slate-600 tabular-nums">{req.nip}</div>
+                      </td>
+                      <td className="text-xs font-semibold text-slate-700">{req.opd_nama}</td>
+                      <td>
+                        <span className="px-2 py-0.5 rounded bg-red-50 text-red-800 border border-red-300 text-xs font-bold tabular-nums">
+                          {req.similarity_pct}%
+                        </span>
+                      </td>
+                      <td className="text-xs text-slate-700 max-w-xs truncate" title={req.reason}>
+                        {req.reason}
+                      </td>
+                      <td>
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-md text-xs font-bold border ${
+                            req.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : req.status === 'rejected'
+                                ? 'bg-red-50 text-red-800 border-red-300'
+                                : 'bg-amber-50 text-amber-900 border-amber-300'
+                          }`}
+                        >
+                          {req.status === 'approved'
+                            ? 'Disetujui'
+                            : req.status === 'rejected'
+                              ? 'Ditolak'
+                              : 'Menunggu'}
+                        </span>
+                      </td>
+                      <td className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => setReviewingReq(req)}
+                          className="gov-btn-secondary text-xs"
+                        >
+                          {isSuperAdmin && req.status === 'pending' ? 'Tinjau Foto' : 'Lihat Detail'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'directory' && (
+      <>
       {/* Kartu Ringkasan Status Harian */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <button
@@ -684,30 +1081,58 @@ const EmployeeDirectoryView = ({
       {/* Kartu Pencarian & Tabel Data */}
       <div className="surface-card overflow-hidden">
         <div className="gov-table-toolbar">
-          <div className="relative w-full sm:w-80">
-            <label htmlFor={`${uid}-search`} className="sr-only">
-              {searchPlaceholder}
-            </label>
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" size={16} aria-hidden="true" />
-            <input
-              id={`${uid}-search`}
-              type="text"
-              placeholder={searchPlaceholder}
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="gov-input pl-10 pr-4"
-            />
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+            <div className="relative w-full sm:w-80">
+              <label htmlFor={`${uid}-search`} className="sr-only">
+                {searchPlaceholder}
+              </label>
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" size={16} aria-hidden="true" />
+              <input
+                id={`${uid}-search`}
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="gov-input pl-10 pr-4"
+              />
+            </div>
+
+            {opdList.length > 1 && (
+              <div className="relative w-full sm:w-72">
+                <label htmlFor={`${uid}-opd-filter`} className="sr-only">
+                  Filter Instansi OPD
+                </label>
+                <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" size={15} aria-hidden="true" />
+                <select
+                  id={`${uid}-opd-filter`}
+                  value={selectedOpdId}
+                  onChange={(e) => {
+                    setSelectedOpdId(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="gov-select pl-9 pr-8"
+                >
+                  <option value="">Seluruh Instansi OPD</option>
+                  {opdList.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.nama || o.nama_opd}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          {(searchQuery || statusFilter) && (
+          {(searchQuery || statusFilter || selectedOpdId) && (
             <button
               type="button"
               onClick={() => {
                 setSearchQuery('');
                 setStatusFilter('');
+                setSelectedOpdId('');
                 setCurrentPage(1);
               }}
               className="gov-btn-secondary"
@@ -775,6 +1200,11 @@ const EmployeeDirectoryView = ({
                               Belum Rekam
                             </span>
                           )}
+                          {item.approval_status === 'inactive' && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-50 text-red-800 border border-red-300">
+                              Nonaktif
+                            </span>
+                          )}
                           {item.nama_shift && (
                             <span
                               title={`Jam Baku: ${item.jam_baku || '-'}`}
@@ -836,8 +1266,16 @@ const EmployeeDirectoryView = ({
                             <button
                               type="button"
                               onClick={() => handleDelete(item.id, item.nama)}
-                              title={`Hapus ${item.nama}`}
-                              aria-label={`Hapus data ${item.nama}`}
+                              title={
+                                isAdminOpd && !isNonAsnPage
+                                  ? `Nonaktifkan ${item.nama}`
+                                  : `Hapus ${item.nama}`
+                              }
+                              aria-label={
+                                isAdminOpd && !isNonAsnPage
+                                  ? `Nonaktifkan ${item.nama}`
+                                  : `Hapus data ${item.nama}`
+                              }
                               className="gov-icon-btn text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200"
                             >
                               <Trash2 size={16} />
@@ -931,6 +1369,9 @@ const EmployeeDirectoryView = ({
         </div>
       </div>
 
+      </>
+      )}
+
       {editingUser && (
         <EditEmployeeModal
           user={editingUser}
@@ -938,7 +1379,22 @@ const EmployeeDirectoryView = ({
           idLabel={idLabel}
           modalTitle={editModalTitle}
           onClose={() => setEditingUser(null)}
-          onSaved={() => fetchEmployees(false)}
+          onSaved={() => {
+            fetchEmployees(false);
+            fetchFaceRequests();
+          }}
+        />
+      )}
+
+      {reviewingReq && (
+        <FaceChangeReviewModal
+          req={reviewingReq}
+          isSuperAdmin={isSuperAdmin}
+          onClose={() => setReviewingReq(null)}
+          onReviewed={() => {
+            fetchEmployees(false);
+            fetchFaceRequests();
+          }}
         />
       )}
     </div>

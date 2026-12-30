@@ -22,10 +22,26 @@ import { useState } from 'react';
 import Header from './components/Header';
 import useAutoLogout from './hooks/useAutoLogout';
 
-// Komponen Pelindung Standar: Harus punya token
+// Komponen Pelindung Standar: Harus punya token (operator_perangkat dialihkan ke /master-data/devices)
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('access_token');
-  return token ? children : <Navigate to="/login" />;
+  const role = localStorage.getItem('user_role');
+  if (!token) return <Navigate to="/login" />;
+  if (role === 'operator_perangkat') {
+    return <Navigate to="/master-data/devices" replace />;
+  }
+  return children;
+};
+
+// Komponen Pelindung Perangkat: Super Admin & Operator Perangkat
+const DeviceRoute = ({ children }) => {
+  const token = localStorage.getItem('access_token');
+  const role = localStorage.getItem('user_role');
+  if (!token) return <Navigate to="/login" />;
+  if (role !== 'super_admin' && role !== 'operator_perangkat') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return children;
 };
 
 // Komponen Pelindung Khusus: Harus Super Admin
@@ -145,7 +161,7 @@ function App() {
         <Route path="/master-data" element={<SuperAdminRoute><AdminLayout><OpdPage /></AdminLayout></SuperAdminRoute>} />
         <Route path="/master-data/opd" element={<SuperAdminRoute><AdminLayout><OpdPage /></AdminLayout></SuperAdminRoute>} />
         <Route path="/master-data/admin" element={<SuperAdminRoute><AdminLayout><AdminPage /></AdminLayout></SuperAdminRoute>} />
-        <Route path="/master-data/devices" element={<SuperAdminRoute><AdminLayout><DevicePage /></AdminLayout></SuperAdminRoute>} />
+        <Route path="/master-data/devices" element={<DeviceRoute><AdminLayout><DevicePage /></AdminLayout></DeviceRoute>} />
         <Route path="/master-data/spot-sync" element={<SuperAdminRoute><AdminLayout><SpotSyncPage /></AdminLayout></SuperAdminRoute>} />
 
         {/* Jalur Super Admin: Log Audit & Pengaturan Sistem */}

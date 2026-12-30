@@ -74,6 +74,7 @@ const EMPTY_FORM = {
   latitude: '',
   longitude: '',
   radius_meter: 100,
+  max_devices: 2,
 };
 
 const OpdMapController = ({ hasCoords, position, radius, onMapClick }) => {
@@ -230,6 +231,7 @@ const OpdPage = () => {
       latitude: o.latitude != null ? String(o.latitude) : '',
       longitude: o.longitude != null ? String(o.longitude) : '',
       radius_meter: o.radius_meter || 100,
+      max_devices: o.max_devices || 2,
     });
     setModalOpen(true);
   };
@@ -302,6 +304,7 @@ const OpdPage = () => {
       latitude: hasLat ? Number(form.latitude) : null,
       longitude: hasLng ? Number(form.longitude) : null,
       radius_meter: Number(form.radius_meter) || 100,
+      max_devices: Math.max(1, Math.min(50, Number(form.max_devices) || 2)),
     };
 
     try {
@@ -989,6 +992,23 @@ const OpdPage = () => {
                       className="gov-input font-mono text-xs tabular-nums"
                     />
                   </div>
+                </div>
+                <div className="mt-3 max-w-[220px]">
+                  <label htmlFor="opd-max-devices-input" className="block text-xs font-bold text-slate-800 mb-1">
+                    Kuota Perangkat Kiosk
+                  </label>
+                  <input
+                    id="opd-max-devices-input"
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={form.max_devices}
+                    onChange={(e) => setForm({ ...form, max_devices: e.target.value })}
+                    className="gov-input font-mono text-xs tabular-nums"
+                  />
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    Maksimal tablet aktif/pending per unit (default 2).
+                  </p>
                 </div>
               </div>
 

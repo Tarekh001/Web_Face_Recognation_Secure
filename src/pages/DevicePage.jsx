@@ -13,6 +13,9 @@ import {
   Search,
   Shield,
   ShieldOff,
+  MapPin,
+  Clock,
+  Check,
 } from 'lucide-react';
 import {
   useModalEscape,
@@ -24,6 +27,7 @@ import {
 } from '../components/UiFeedback';
 
 const DevicePage = () => {
+  const isSuperAdmin = localStorage.getItem('user_role') === 'super_admin';
   const [devices, setDevices] = useState([]);
   const [opds, setOpds] = useState([]);
   const [isFetching, setIsFetching] = useState(true);
@@ -31,22 +35,31 @@ const DevicePage = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [editModal, setEditModal] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusTab, setStatusTab] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
   useModalEscape(Boolean(editModal), () => setEditModal(null));
 
+  const pendingCount = useMemo(
+    () => devices.filter((d) => (d.approval_status || (d.verified ? 'approved' : 'pending')) === 'pending').length,
+    [devices]
+  );
+
   const filteredDevices = useMemo(() => {
-    if (!searchQuery.trim()) return devices;
-    const q = searchQuery.toLowerCase();
-    return devices.filter(
-      (d) =>
+    const q = searchQuery.trim().toLowerCase();
+    return devices.filter((d) => {
+      const st = d.approval_status || (d.verified ? 'approved' : 'pending');
+      if (statusTab !== 'all' && st !== statusTab) return false;
+      if (!q) return true;
+      return (
         (d.sn || '').toLowerCase().includes(q) ||
         (d.lokasi || '').toLowerCase().includes(q) ||
         (d.device_name || '').toLowerCase().includes(q) ||
         (d.opd || '').toLowerCase().includes(q)
-    );
-  }, [devices, searchQuery]);
+      );
+    });
+  }, [devices, searchQuery, statusTab]);
 
   const totalPages = Math.max(1, Math.ceil(filteredDevices.length / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
@@ -61,12 +74,18 @@ const DevicePage = () => {
     const token = localStorage.getItem('access_token');
     const headers = { Authorization: `Bearer ${token}` };
     try {
-      const [resDev, resOpd] = await Promise.all([
-        axios.get(`${API_BASE}/devices`, { headers }),
-        axios.get(`${API_BASE}/opd`, { headers }),
-      ]);
+      const resDev = await axios.get(`${API_BASE}/devices`, { headers });
       setDevices(Array.isArray(resDev.data) ? resDev.data : []);
-      setOpds(Array.isArray(resOpd.data) ? resOpd.data : []);
+      if (isSuperAdmin) {
+        try {
+          const resOpd = await axios.get(`${API_BASE}/opd`, { headers });
+          setOpds(Array.isArray(resOpd.data) ? resOpd.data : []);
+        } catch {
+          setOpds([]);
+        }
+      } else {
+        setOpds([]);
+      }
     } catch (err) {
       console.error('Gagal mengambil data perangkat', err);
       setErrorMsg(
@@ -75,7 +94,7 @@ const DevicePage = () => {
     } finally {
       setIsFetching(false);
     }
-  }, []);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     fetchData();
@@ -171,6 +190,50 @@ const DevicePage = () => {
     }
   };
 
+  const handleApproval = async (device, action) => {
+    const isApprove = action === 'approve';
+    let rejectionReason = '';
+    if (!isApprove) {
+      const prompted = window.prompt(`Alasan penolakan perangkat "${device.sn}":`, 'Perangkat tidak sesuai pengajuan resmi.');
+      if (prompted === null) return;
+      rejectionReason = prompted.trim();
+    } else {
+      const ok = await confirmAction({
+        title: 'Setujui Perangkat Kiosk?',
+        text: `Perangkat "${device.sn}" (${device.device_name || '-'}) akan diaktifkan untuk ${device.opd || 'OPD ini'}.`,
+        confirmText: 'Ya, Setujui',
+        isDanger: false,
+      });
+      if (!ok) return;
+    }
+    setIsSaving(true);
+    const token = localStorage.getItem('access_token');
+    try {
+      await axios.put(
+        `${API_BASE}/devices/${device.sn}`,
+        { approval_action: action, rejection_reason: rejectionReason },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      notifyAlert({
+        icon: 'success',
+        title: isApprove ? 'Perangkat Disetujui' : 'Perangkat Ditolak',
+        text: isApprove
+          ? `Perangkat ${device.sn} kini aktif untuk presensi.`
+          : `Pengajuan perangkat ${device.sn} telah ditolak.`,
+        timer: 1800,
+      });
+      fetchData();
+    } catch (err) {
+      notifyAlert({
+        icon: 'error',
+        title: 'Gagal Memproses Persetujuan',
+        text: err.response?.data?.error || 'Terjadi kendala saat memperbarui status perangkat.',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const activeCount = devices.filter((d) => d.verified).length;
 
   return (
@@ -186,7 +249,9 @@ const DevicePage = () => {
               Konfigurasi Mesin Kiosk ({devices.length})
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Pemantauan terminal biometrik lapangan, status ikatan OPD, dan proteksi keaslian wajah
+              {isSuperAdmin
+                ? 'Pemantauan terminal biometrik lapangan, status ikatan OPD, dan proteksi keaslian wajah'
+                : 'Pemantauan terminal biometrik pada unit kerja binaan Anda dan pelepasan kaitan perangkat'}
             </p>
           </div>
         </div>
@@ -199,7 +264,43 @@ const DevicePage = () => {
       {/* Tabel Standar Konfigurasi */}
       <div className="surface-card overflow-hidden">
         <div className="gov-table-toolbar">
-          <div className="w-full sm:w-80">
+          <div className="flex flex-wrap items-center gap-2">
+            {(isSuperAdmin
+              ? [
+                  ['all', 'Semua', devices.length],
+                  ['pending', 'Menunggu Persetujuan', pendingCount],
+                  ['approved', 'Aktif', activeCount],
+                  ['rejected', 'Ditolak', devices.filter((d) => d.approval_status === 'rejected').length],
+                ]
+              : [
+                  ['all', 'Semua', devices.length],
+                  ['approved', 'Aktif', activeCount],
+                  ...(pendingCount > 0 ? [['pending', 'Menunggu Super Admin', pendingCount]] : []),
+                ]
+            ).map(([val, label, count]) => (
+              <button
+                key={val}
+                type="button"
+                aria-pressed={statusTab === val}
+                onClick={() => {
+                  setStatusTab(val);
+                  setCurrentPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold border transition-colors tabular-nums ${
+                  statusTab === val
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : val === 'pending' && count > 0
+                      ? 'bg-amber-50 text-amber-900 border-amber-400 hover:bg-amber-100'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                <span>{label}</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/10 text-[11px]">{count}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="w-full sm:w-72">
             <label htmlFor="device-search-input" className="sr-only">
               Cari Nomor Seri, Lokasi, Nama Perangkat, atau OPD
             </label>
@@ -212,7 +313,7 @@ const DevicePage = () => {
               <input
                 id="device-search-input"
                 type="text"
-                placeholder="Cari SN, lokasi, nama perangkat, atau OPD..."
+                placeholder="Cari SN, lokasi, atau OPD..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -221,17 +322,6 @@ const DevicePage = () => {
                 className="gov-input pl-9"
               />
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
-              <Info size={14} className="text-blue-700 shrink-0" aria-hidden="true" />
-              <span>Terdaftar otomatis saat aktivasi aplikasi Kiosk Mobile</span>
-            </span>
-            <span className="hidden sm:inline text-slate-300" aria-hidden="true">|</span>
-            <span className="font-semibold text-slate-700 tabular-nums">
-              Total <b className="text-slate-900">{filteredDevices.length}</b> perangkat
-            </span>
           </div>
         </div>
 
@@ -293,15 +383,59 @@ const DevicePage = () => {
                         <span className="text-slate-600 italic font-normal">Belum terikat</span>
                       )}
                     </td>
-                    <td className="text-slate-700 text-xs">{d.lokasi || '-'}</td>
+                    <td className="text-slate-700 text-xs">
+                      <div>{d.lokasi || '-'}</div>
+                      {d.bind_distance_meter !== null && d.bind_distance_meter !== undefined && (
+                        <div
+                          className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border tabular-nums ${
+                            d.bind_distance_meter <= (d.opd_radius_meter || 100)
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-red-50 text-red-800 border-red-300'
+                          }`}
+                        >
+                          <MapPin size={11} aria-hidden="true" />
+                          <span>
+                            {d.bind_distance_meter >= 1000
+                              ? `${(d.bind_distance_meter / 1000).toFixed(1)} km`
+                              : `${d.bind_distance_meter} m`}{' '}
+                            dari kantor
+                          </span>
+                        </div>
+                      )}
+                    </td>
                     <td>
-                      {d.verified ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold text-xs">
+                      {(d.approval_status || (d.verified ? 'approved' : 'pending')) === 'pending' ? (
+                        <span
+                          style={{
+                            backgroundColor: 'var(--status-pending-bg)',
+                            color: 'var(--status-pending-text)',
+                            borderColor: 'var(--status-pending-border)',
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-xs border whitespace-nowrap"
+                        >
+                          <Clock size={13} aria-hidden="true" />
+                          <span>{isSuperAdmin ? 'Menunggu' : 'Menunggu Super Admin'}</span>
+                        </span>
+                      ) : d.approval_status === 'rejected' ? (
+                        <span
+                          style={{
+                            backgroundColor: 'var(--status-critical-bg)',
+                            color: 'var(--status-critical-text)',
+                            borderColor: 'var(--status-critical-border)',
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-xs border whitespace-nowrap"
+                          title={d.rejection_reason || ''}
+                        >
+                          <XCircle size={13} aria-hidden="true" />
+                          <span>Ditolak</span>
+                        </span>
+                      ) : d.verified ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold text-xs whitespace-nowrap">
                           <CheckCircle size={13} aria-hidden="true" />
                           <span>Aktif</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 text-red-800 border border-red-300 font-bold text-xs">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 text-red-800 border border-red-300 font-bold text-xs whitespace-nowrap">
                           <XCircle size={13} aria-hidden="true" />
                           <span>Nonaktif</span>
                         </span>
@@ -334,6 +468,33 @@ const DevicePage = () => {
                     </td>
                     <td className="text-center sticky right-0 bg-white border-l border-slate-200">
                       <div className="flex justify-center items-center gap-1.5">
+                        {isSuperAdmin &&
+                          (d.approval_status || (d.verified ? 'approved' : 'pending')) === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleApproval(d, 'approve')}
+                                disabled={isSaving}
+                                aria-label={`Setujui perangkat ${d.sn}`}
+                                title="Setujui Remote"
+                                className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-400 rounded-lg transition-all"
+                              >
+                                <Check size={14} aria-hidden="true" />
+                                <span>Setujui</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApproval(d, 'reject')}
+                                disabled={isSaving}
+                                aria-label={`Tolak perangkat ${d.sn}`}
+                                title="Tolak Perangkat"
+                                className="inline-flex items-center justify-center gap-1 min-h-[44px] px-3 py-2 text-xs font-bold text-red-900 bg-red-50 hover:bg-red-100 border border-red-400 rounded-lg transition-all"
+                              >
+                                <X size={14} aria-hidden="true" />
+                                <span>Tolak</span>
+                              </button>
+                            </>
+                          )}
                         {d.verified && d.opd && (
                           <button
                             type="button"
@@ -347,33 +508,40 @@ const DevicePage = () => {
                             <span>Lepas Kaitan</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditModal({
-                              sn: d.sn,
-                              name: d.name || '',
-                              nama_lokasi: d.lokasi || '',
-                              opd_id: d.opd_id || '',
-                              verified: d.verified,
-                              anti_spoofing_enabled: d.anti_spoofing_enabled !== false,
-                            })
-                          }
-                          aria-label={`Ubah konfigurasi perangkat ${d.sn}`}
-                          title="Ubah Perangkat"
-                          className="gov-icon-btn text-blue-700 hover:bg-blue-50 border border-transparent hover:border-blue-200"
-                        >
-                          <Pencil size={16} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(d.sn)}
-                          aria-label={`Hapus permanen perangkat ${d.sn}`}
-                          title="Hapus Permanen"
-                          className="gov-icon-btn text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200"
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
+                        {isSuperAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditModal({
+                                  sn: d.sn,
+                                  name: d.name || '',
+                                  nama_lokasi: d.lokasi || '',
+                                  opd_id: d.opd_id || '',
+                                  verified: d.verified,
+                                  anti_spoofing_enabled: d.anti_spoofing_enabled !== false,
+                                })
+                              }
+                              aria-label={`Ubah konfigurasi perangkat ${d.sn}`}
+                              title="Ubah Perangkat"
+                              className="gov-icon-btn text-blue-700 hover:bg-blue-50 border border-transparent hover:border-blue-200"
+                            >
+                              <Pencil size={16} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(d.sn)}
+                              aria-label={`Hapus permanen perangkat ${d.sn}`}
+                              title="Hapus Permanen"
+                              className="gov-icon-btn text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200"
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </>
+                        )}
+                        {!isSuperAdmin && !(d.verified && d.opd) && (
+                          <span className="text-xs text-slate-600">-</span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -397,7 +565,7 @@ const DevicePage = () => {
       </div>
 
       {/* Modal Ubah Perangkat */}
-      {editModal && (
+      {isSuperAdmin && editModal && (
         <div
           className="fixed inset-0 bg-slate-950/60 flex items-center justify-center z-50 p-4 overflow-y-auto"
           onClick={() => setEditModal(null)}

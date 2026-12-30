@@ -29,7 +29,11 @@ const Login = () => {
       localStorage.setItem('user_nip', response.data.user.nip || username);
       localStorage.setItem('user_username', response.data.user.username || username);
 
-      navigate('/dashboard');
+      if (response.data.user.role === 'operator_perangkat') {
+        navigate('/master-data/devices');
+      } else {
+        navigate('/dashboard');
+      }
     } catch (error) {
       if (error.response) {
         setErrorMsg(error.response.data.message || 'NIP, username, atau kata sandi tidak sesuai.');

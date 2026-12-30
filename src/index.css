@@ -18,6 +18,31 @@
   --accent-primary: #1d4ed8;
   --accent-hover: #1e40af;
   --focus-ring: #1d4ed8;
+
+  /* Semantic Role Tokens */
+  --role-super-bg: #fffbeb;
+  --role-super-text: #92400e;
+  --role-super-border: #fcd34d;
+  --role-admin-bg: #eff6ff;
+  --role-admin-text: #1e40af;
+  --role-admin-border: #bfdbfe;
+  --role-operator-bg: #ecfeff;
+  --role-operator-text: #155e75;
+  --role-operator-border: #a5f3fc;
+
+  /* Semantic Security & Governance Tokens */
+  --status-critical-bg: #fef2f2;
+  --status-critical-text: #991b1b;
+  --status-critical-border: #fca5a5;
+  --status-pending-bg: #fffbeb;
+  --status-pending-text: #92400e;
+  --status-pending-border: #fcd34d;
+  --status-ok-bg: #ecfdf5;
+  --status-ok-text: #065f46;
+  --status-ok-border: #6ee7b7;
+  --status-inactive-bg: #f1f5f9;
+  --status-inactive-text: #334155;
+  --status-inactive-border: #cbd5e1;
 }
 
 @layer base {

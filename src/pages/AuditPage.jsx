@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import API_BASE from '../config/api';
-import { History, Lock, Search, RefreshCw } from 'lucide-react';
+import { History, Lock, Search, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
   TableLoadingRow,
   TableErrorRow,
@@ -10,6 +10,7 @@ import {
 
 const AuditPage = () => {
   const [logs, setLogs] = useState([]);
+  const [category, setCategory] = useState('all');
   const [isFetching, setIsFetching] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -22,6 +23,7 @@ const AuditPage = () => {
     const token = localStorage.getItem('access_token');
     try {
       const res = await axios.get(`${API_BASE}/audit-logs`, {
+        params: { category, limit: 200 },
         headers: { Authorization: `Bearer ${token}` },
       });
       setLogs(Array.isArray(res.data) ? res.data : []);
@@ -33,7 +35,7 @@ const AuditPage = () => {
     } finally {
       setIsFetching(false);
     }
-  }, []);
+  }, [category]);
 
   useEffect(() => {
     fetchLogs();
@@ -46,6 +48,8 @@ const AuditPage = () => {
       (l) =>
         (l.action || '').toLowerCase().includes(q) ||
         (l.target || '').toLowerCase().includes(q) ||
+        (l.actor_name || '').toLowerCase().includes(q) ||
+        (l.ip_address || '').toLowerCase().includes(q) ||
         (l.detail || '').toLowerCase().includes(q)
     );
   }, [logs, searchQuery]);
@@ -57,25 +61,45 @@ const AuditPage = () => {
     return filteredLogs.slice(start, start + itemsPerPage);
   }, [filteredLogs, safePage, itemsPerPage]);
 
-  const badgeColor = (action = '') => {
-    if (action.includes('DELETE') || action.includes('REJECT')) {
-      return 'bg-red-50 text-red-800 border-red-300';
+  const badgeStyle = (action = '', isAlert = false) => {
+    if (
+      action.includes('DUPLICATE_FACE') ||
+      action.includes('QUOTA_EXCEEDED') ||
+      action.includes('REJECT') ||
+      action.includes('DELETE') ||
+      isAlert
+    ) {
+      return {
+        backgroundColor: 'var(--status-critical-bg)',
+        color: 'var(--status-critical-text)',
+        borderColor: 'var(--status-critical-border)',
+      };
     }
-    if (action.includes('UPDATE') || action.includes('RE_REGISTER')) {
-      return 'bg-amber-50 text-amber-900 border-amber-300';
+    if (action.includes('UPDATE') || action.includes('RE_REGISTER') || action.includes('PENDING')) {
+      return {
+        backgroundColor: 'var(--status-pending-bg)',
+        color: 'var(--status-pending-text)',
+        borderColor: 'var(--status-pending-border)',
+      };
     }
     if (
       action.includes('ADD') ||
       action.includes('REGISTER') ||
       action.includes('BIND') ||
-      action.includes('ELEVATE')
+      action.includes('ELEVATE') ||
+      action.includes('APPROVE')
     ) {
-      return 'bg-emerald-50 text-emerald-800 border-emerald-300';
+      return {
+        backgroundColor: 'var(--status-ok-bg)',
+        color: 'var(--status-ok-text)',
+        borderColor: 'var(--status-ok-border)',
+      };
     }
-    if (action.includes('APPROVE')) {
-      return 'bg-blue-50 text-blue-800 border-blue-300';
-    }
-    return 'bg-slate-100 text-slate-800 border-slate-300';
+    return {
+      backgroundColor: 'var(--status-inactive-bg)',
+      color: 'var(--status-inactive-text)',
+      borderColor: 'var(--status-inactive-border)',
+    };
   };
 
   return (
@@ -111,9 +135,42 @@ const AuditPage = () => {
       {/* Tabel Standar Konfigurasi */}
       <div className="surface-card overflow-hidden">
         <div className="gov-table-toolbar">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCategory('all');
+                setCurrentPage(1);
+              }}
+              aria-pressed={category === 'all'}
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                category === 'all'
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Semua Aktivitas
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCategory('security');
+                setCurrentPage(1);
+              }}
+              aria-pressed={category === 'security'}
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                category === 'security'
+                  ? 'bg-red-700 text-white border-red-700'
+                  : 'bg-white text-red-800 border-red-300 hover:bg-red-50'
+              }`}
+            >
+              <ShieldAlert size={14} aria-hidden="true" />
+              <span>Alert Keamanan &amp; Anomali</span>
+            </button>
+          </div>
           <div className="w-full sm:w-80">
             <label htmlFor="audit-search-input" className="sr-only">
-              Filter Aksi, Tabel, atau Keterangan Log Audit
+              Filter Aksi, Pelaku, IP, Tabel, atau Keterangan Log Audit
             </label>
             <div className="relative">
               <Search
@@ -124,7 +181,7 @@ const AuditPage = () => {
               <input
                 id="audit-search-input"
                 type="text"
-                placeholder="Filter aksi, tabel, atau keterangan..."
+                placeholder="Filter aksi, pelaku, IP, atau keterangan..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -140,24 +197,25 @@ const AuditPage = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="gov-table min-w-[820px]">
+          <table className="gov-table min-w-[980px]">
             <thead>
               <tr>
                 <th className="w-14 text-center">No</th>
-                <th className="w-48 whitespace-nowrap">Waktu Kejadian</th>
-                <th className="w-44">Aksi</th>
-                <th className="w-44">Tabel Target</th>
+                <th className="w-44 whitespace-nowrap">Waktu Kejadian</th>
+                <th className="w-48">Aksi</th>
+                <th className="w-44">Pelaku (Admin)</th>
+                <th className="w-32 whitespace-nowrap">IP Address</th>
                 <th>Keterangan Detail</th>
               </tr>
             </thead>
             <tbody>
               {isFetching ? (
-                <TableLoadingRow colSpan={5} label="Memuat rekaman log aktivitas sistem..." />
+                <TableLoadingRow colSpan={6} label="Memuat rekaman log aktivitas sistem..." />
               ) : errorMsg ? (
-                <TableErrorRow colSpan={5} message={errorMsg} onRetry={fetchLogs} />
+                <TableErrorRow colSpan={6} message={errorMsg} onRetry={fetchLogs} />
               ) : paginatedLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-16 px-4 text-center">
+                  <td colSpan={6} className="py-16 px-4 text-center">
                     <p className="text-sm font-bold text-slate-900">
                       {searchQuery
                         ? 'Rekaman Log Tidak Ditemukan'
@@ -181,17 +239,18 @@ const AuditPage = () => {
                     </td>
                     <td>
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold border ${badgeColor(
-                          log.action
-                        )}`}
+                        style={badgeStyle(log.action, log.is_security_alert)}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold border"
                       >
-                        {log.action}
+                        {log.is_security_alert && <ShieldAlert size={12} aria-hidden="true" />}
+                        <span>{log.action}</span>
                       </span>
                     </td>
-                    <td>
-                      <span className="bg-slate-100 text-slate-800 px-2.5 py-0.5 rounded-md text-xs font-mono border border-slate-300">
-                        {log.target || log.actor || '-'}
-                      </span>
+                    <td className="text-xs font-semibold text-slate-800">
+                      {log.actor_name || (log.actor_id ? `User #${log.actor_id}` : 'Sistem')}
+                    </td>
+                    <td className="text-xs font-mono text-slate-600 whitespace-nowrap tabular-nums">
+                      {log.ip_address || '-'}
                     </td>
                     <td className="text-slate-700 text-xs sm:text-sm" title={log.detail || log.details}>
                       {log.detail || log.details || '-'}

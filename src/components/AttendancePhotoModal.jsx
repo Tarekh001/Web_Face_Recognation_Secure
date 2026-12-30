@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import API_BASE from '../config/api';
 import {
   Camera,
@@ -203,12 +204,41 @@ export const AttendanceProofModal = ({ row, onClose }) => {
     row && !row.foto_masuk && row.foto_keluar ? 'OUT' : 'IN'
   );
   const [imgError, setImgError] = useState(false);
+  const [refState, setRefState] = useState({ nip: null, url: null });
 
   useEffect(() => {
     if (!row) return;
     setImgError(false);
     setActiveTab(!row.foto_masuk && row.foto_keluar ? 'OUT' : 'IN');
   }, [row]);
+
+  useEffect(() => {
+    if (!row?.nip) return undefined;
+    let active = true;
+    let objectUrl = null;
+    const token = localStorage.getItem('access_token');
+    const targetNip = row.nip;
+    axios
+      .get(`${API_BASE}/users/${encodeURIComponent(targetNip)}/reference-photo`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob',
+      })
+      .then((res) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(res.data);
+        setRefState({ nip: targetNip, url: objectUrl });
+      })
+      .catch(() => {
+        if (active) setRefState({ nip: targetNip, url: null });
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [row?.nip]);
+
+  const refLoading = Boolean(row?.nip) && refState.nip !== row.nip;
+  const refPhotoBlobUrl = row?.nip && refState.nip === row.nip ? refState.url : null;
 
   useModalEscape(Boolean(row), onClose);
 
@@ -232,7 +262,7 @@ export const AttendanceProofModal = ({ row, onClose }) => {
       aria-label={`Bukti presensi ${row.nama}`}
     >
       <div
-        className="surface-modal w-full max-w-md overflow-hidden"
+        className="surface-modal w-full max-w-2xl max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Modal */}
@@ -299,31 +329,62 @@ export const AttendanceProofModal = ({ row, onClose }) => {
           </button>
         </div>
 
-        {/* Bingkai Foto */}
+        {/* Bingkai Perbandingan Foto Induk vs Bukti Scan Kiosk */}
         <div className="p-5">
-          <div className="relative w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-900 border border-slate-300 flex items-center justify-center">
-            {activePhotoUrl && !imgError ? (
-              <img
-                src={activePhotoUrl}
-                alt={`Foto presensi ${activeTab === 'IN' ? 'masuk' : 'pulang'} ${row.nama}`}
-                width="640"
-                height="480"
-                onError={() => setImgError(true)}
-                className="w-full h-full object-contain bg-slate-950"
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center text-center px-6 py-8">
-                <div className="w-16 h-16 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white text-xl font-extrabold mb-3">
-                  {getInitials(row.nama)}
-                </div>
-                <p className="text-sm font-bold text-white">File Foto Tidak Tersedia</p>
-                <p className="text-xs text-slate-300 mt-1 max-w-xs leading-relaxed">
-                  {activeTab === 'OUT' && !row.jam_keluar
-                    ? 'Pegawai belum melakukan scan pulang pada tanggal tugas ini.'
-                    : 'Transaksi presensi tercatat di database tanpa lampiran foto tangkapan kamera.'}
-                </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Foto Induk Referensi
+              </p>
+              <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-900 border border-slate-300 flex items-center justify-center">
+                {refLoading ? (
+                  <div className="w-full h-full bg-slate-800 animate-pulse" />
+                ) : refPhotoBlobUrl ? (
+                  <img
+                    src={refPhotoBlobUrl}
+                    alt={`Foto induk ${row.nama}`}
+                    className="w-full h-full object-contain bg-slate-950"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-center px-4">
+                    <div className="w-14 h-14 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white text-lg font-extrabold mb-2">
+                      {getInitials(row.nama)}
+                    </div>
+                    <p className="text-xs font-semibold text-slate-300">Foto Induk Belum Ada</p>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
+
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-1.5">
+                Bukti Scan {activeTab === 'IN' ? 'Masuk' : 'Pulang'}
+              </p>
+              <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-900 border border-blue-400 flex items-center justify-center">
+                {activePhotoUrl && !imgError ? (
+                  <img
+                    src={activePhotoUrl}
+                    alt={`Foto presensi ${activeTab === 'IN' ? 'masuk' : 'pulang'} ${row.nama}`}
+                    width="480"
+                    height="480"
+                    onError={() => setImgError(true)}
+                    className="w-full h-full object-contain bg-slate-950"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-center px-4 py-6">
+                    <div className="w-14 h-14 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-white text-lg font-extrabold mb-2">
+                      {getInitials(row.nama)}
+                    </div>
+                    <p className="text-xs font-bold text-white">File Foto Tidak Tersedia</p>
+                    <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                      {activeTab === 'OUT' && !row.jam_keluar
+                        ? 'Belum scan pulang.'
+                        : 'Tidak ada lampiran tangkapan kamera.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Metadata Rincian */}

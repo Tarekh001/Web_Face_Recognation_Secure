@@ -155,6 +155,7 @@ const Navbar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen, on
   });
 
   const userRole = localStorage.getItem('user_role');
+  const isDeviceOperator = userRole === 'operator_perangkat';
   const isActiveRoute = (path) => location.pathname === path;
 
   return (
@@ -210,224 +211,258 @@ const Navbar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen, on
 
         {/* Kelompok Menu Navigasi */}
         <nav className="flex-1 py-5 px-3 space-y-5 overflow-y-auto overflow-x-hidden">
-          <div className="flex flex-col space-y-1">
-            {(!isCollapsed || isMobileOpen) && (
-              <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
-                Menu Utama
-              </p>
-            )}
-            <NavItem
-              to="/dashboard"
-              icon={LayoutDashboard}
-              label="Dashboard Utama"
-              active={isActiveRoute('/dashboard')}
-              isCollapsed={isCollapsed}
-              isMobileOpen={isMobileOpen}
-            />
-          </div>
-
-          <div className="flex flex-col space-y-1">
-            {(!isCollapsed || isMobileOpen) && (
-              <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
-                Kepegawaian
-              </p>
-            )}
-            <NavDropdown
-              label="Data Pegawai"
-              icon={Users}
-              isOpen={personelOpen}
-              toggleOpen={() => setPersonelOpen(!personelOpen)}
-              isCollapsed={isCollapsed}
-              isMobileOpen={isMobileOpen}
-              setIsCollapsed={setIsCollapsed}
-              isActive={
-                location.pathname.startsWith('/manage') ||
-                location.pathname.startsWith('/register') ||
-                location.pathname.startsWith('/jam-kerja')
-              }
-            >
-              <NavItem
-                to="/manage-asn"
-                icon={UserSquare2}
-                label="Data ASN"
-                badge="ASN"
-                nested
-                active={isActiveRoute('/manage-asn')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-              <NavItem
-                to="/manage-non-asn"
-                icon={UserSquare2}
-                label="Data Non-ASN"
-                badge="Non-ASN"
-                nested
-                active={isActiveRoute('/manage-non-asn')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-              <NavItem
-                to="/jam-kerja"
-                icon={Clock}
-                label="Jam Kerja & Shift"
-                nested
-                active={isActiveRoute('/jam-kerja')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-              <NavItem
-                to="/register"
-                icon={UserPlus}
-                label="Pendaftaran Wajah"
-                nested
-                active={isActiveRoute('/register')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-            </NavDropdown>
-          </div>
-
-          <div className="flex flex-col space-y-1">
-            {(!isCollapsed || isMobileOpen) && (
-              <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
-                Dinas Luar
-              </p>
-            )}
-            <NavItem
-              to="/kegiatan"
-              icon={CalendarDays}
-              label="Jadwal Kegiatan"
-              active={isActiveRoute('/kegiatan')}
-              isCollapsed={isCollapsed}
-              isMobileOpen={isMobileOpen}
-            />
-          </div>
-
-          <div className="flex flex-col space-y-1">
-            {(!isCollapsed || isMobileOpen) && (
-              <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
-                Pelaporan
-              </p>
-            )}
-            <NavDropdown
-              label="Rekapitulasi"
-              icon={ClipboardList}
-              isOpen={laporanOpen}
-              toggleOpen={() => setLaporanOpen(!laporanOpen)}
-              isCollapsed={isCollapsed}
-              isMobileOpen={isMobileOpen}
-              setIsCollapsed={setIsCollapsed}
-              isActive={location.pathname.startsWith('/laporan')}
-            >
-              <NavItem
-                to="/laporan/asn"
-                icon={FileText}
-                label="Harian ASN"
-                badge="ASN"
-                nested
-                active={isActiveRoute('/laporan/asn')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-              <NavItem
-                to="/laporan/non-asn"
-                icon={FileText}
-                label="Harian Non-ASN"
-                badge="Non-ASN"
-                nested
-                active={isActiveRoute('/laporan/non-asn')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-              <NavItem
-                to="/laporan-kegiatan"
-                icon={FileText}
-                label="Kegiatan Instansi"
-                nested
-                active={isActiveRoute('/laporan-kegiatan')}
-                isCollapsed={isCollapsed}
-                isMobileOpen={isMobileOpen}
-              />
-            </NavDropdown>
-          </div>
-
-          {userRole === 'super_admin' && (
-            <div className="flex flex-col space-y-1">
+          {isDeviceOperator ? (
+            <div className="flex flex-col space-y-2">
+              {(!isCollapsed || isMobileOpen) && (
+                <div className="px-3 mb-1">
+                  <span
+                    className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold border"
+                    style={{
+                      backgroundColor: 'var(--role-operator-bg)',
+                      color: 'var(--role-operator-text)',
+                      borderColor: 'var(--role-operator-border)',
+                    }}
+                  >
+                    Operator Perangkat
+                  </span>
+                </div>
+              )}
               {(!isCollapsed || isMobileOpen) && (
                 <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
-                  Administrasi Sistem
+                  Perangkat
                 </p>
               )}
-              <NavDropdown
-                label="Konfigurasi"
-                icon={Settings}
-                isOpen={sistemOpen}
-                toggleOpen={() => setSistemOpen(!sistemOpen)}
+              <NavItem
+                to="/master-data/devices"
+                icon={MonitorSmartphone}
+                label="Perangkat Kiosk"
+                active={isActiveRoute('/master-data/devices')}
                 isCollapsed={isCollapsed}
                 isMobileOpen={isMobileOpen}
-                setIsCollapsed={setIsCollapsed}
-                isActive={
-                  location.pathname.startsWith('/master-data') ||
-                  location.pathname === '/settings' ||
-                  location.pathname === '/audit-trail'
-                }
-              >
-                <NavItem
-                  to="/master-data/opd"
-                  icon={Building2}
-                  label="Master OPD"
-                  nested
-                  active={isActiveRoute('/master-data/opd')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-                <NavItem
-                  to="/master-data/devices"
-                  icon={MonitorSmartphone}
-                  label="Perangkat Kiosk"
-                  nested
-                  active={isActiveRoute('/master-data/devices')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-                <NavItem
-                  to="/master-data/admin"
-                  icon={UserCog}
-                  label="Akun Admin OPD"
-                  nested
-                  active={isActiveRoute('/master-data/admin')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-                <NavItem
-                  to="/master-data/spot-sync"
-                  icon={RefreshCw}
-                  label="Sinkronisasi SPOT"
-                  nested
-                  active={isActiveRoute('/master-data/spot-sync')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-                <NavItem
-                  to="/settings"
-                  icon={SlidersHorizontal}
-                  label="Jam Kiosk & Libur"
-                  nested
-                  active={isActiveRoute('/settings')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-                <NavItem
-                  to="/audit-trail"
-                  icon={History}
-                  label="Log Audit Sistem"
-                  nested
-                  active={isActiveRoute('/audit-trail')}
-                  isCollapsed={isCollapsed}
-                  isMobileOpen={isMobileOpen}
-                />
-              </NavDropdown>
+              />
             </div>
+          ) : (
+            <>
+              <div className="flex flex-col space-y-1">
+                {(!isCollapsed || isMobileOpen) && (
+                  <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
+                    Menu Utama
+                  </p>
+                )}
+                <NavItem
+                  to="/dashboard"
+                  icon={LayoutDashboard}
+                  label="Dashboard Utama"
+                  active={isActiveRoute('/dashboard')}
+                  isCollapsed={isCollapsed}
+                  isMobileOpen={isMobileOpen}
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1">
+                {(!isCollapsed || isMobileOpen) && (
+                  <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
+                    Kepegawaian
+                  </p>
+                )}
+                <NavDropdown
+                  label="Data Pegawai"
+                  icon={Users}
+                  isOpen={personelOpen}
+                  toggleOpen={() => setPersonelOpen(!personelOpen)}
+                  isCollapsed={isCollapsed}
+                  isMobileOpen={isMobileOpen}
+                  setIsCollapsed={setIsCollapsed}
+                  isActive={
+                    location.pathname.startsWith('/manage') ||
+                    location.pathname.startsWith('/register') ||
+                    location.pathname.startsWith('/jam-kerja')
+                  }
+                >
+                  <NavItem
+                    to="/manage-asn"
+                    icon={UserSquare2}
+                    label="Data ASN"
+                    badge="ASN"
+                    nested
+                    active={isActiveRoute('/manage-asn')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                  <NavItem
+                    to="/manage-non-asn"
+                    icon={UserSquare2}
+                    label="Data Non-ASN"
+                    badge="Non-ASN"
+                    nested
+                    active={isActiveRoute('/manage-non-asn')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                  <NavItem
+                    to="/jam-kerja"
+                    icon={Clock}
+                    label="Jam Kerja & Shift"
+                    nested
+                    active={isActiveRoute('/jam-kerja')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                  <NavItem
+                    to="/register"
+                    icon={UserPlus}
+                    label="Pendaftaran Wajah"
+                    nested
+                    active={isActiveRoute('/register')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                </NavDropdown>
+              </div>
+
+              <div className="flex flex-col space-y-1">
+                {(!isCollapsed || isMobileOpen) && (
+                  <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
+                    Dinas Luar
+                  </p>
+                )}
+                <NavItem
+                  to="/kegiatan"
+                  icon={CalendarDays}
+                  label="Jadwal Kegiatan"
+                  active={isActiveRoute('/kegiatan')}
+                  isCollapsed={isCollapsed}
+                  isMobileOpen={isMobileOpen}
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1">
+                {(!isCollapsed || isMobileOpen) && (
+                  <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
+                    Pelaporan
+                  </p>
+                )}
+                <NavDropdown
+                  label="Rekapitulasi"
+                  icon={ClipboardList}
+                  isOpen={laporanOpen}
+                  toggleOpen={() => setLaporanOpen(!laporanOpen)}
+                  isCollapsed={isCollapsed}
+                  isMobileOpen={isMobileOpen}
+                  setIsCollapsed={setIsCollapsed}
+                  isActive={location.pathname.startsWith('/laporan')}
+                >
+                  <NavItem
+                    to="/laporan/asn"
+                    icon={FileText}
+                    label="Harian ASN"
+                    badge="ASN"
+                    nested
+                    active={isActiveRoute('/laporan/asn')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                  <NavItem
+                    to="/laporan/non-asn"
+                    icon={FileText}
+                    label="Harian Non-ASN"
+                    badge="Non-ASN"
+                    nested
+                    active={isActiveRoute('/laporan/non-asn')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                  <NavItem
+                    to="/laporan-kegiatan"
+                    icon={FileText}
+                    label="Kegiatan Instansi"
+                    nested
+                    active={isActiveRoute('/laporan-kegiatan')}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                  />
+                </NavDropdown>
+              </div>
+
+              {userRole === 'super_admin' && (
+                <div className="flex flex-col space-y-1">
+                  {(!isCollapsed || isMobileOpen) && (
+                    <p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold px-3 mb-1">
+                      Administrasi Sistem
+                    </p>
+                  )}
+                  <NavDropdown
+                    label="Konfigurasi"
+                    icon={Settings}
+                    isOpen={sistemOpen}
+                    toggleOpen={() => setSistemOpen(!sistemOpen)}
+                    isCollapsed={isCollapsed}
+                    isMobileOpen={isMobileOpen}
+                    setIsCollapsed={setIsCollapsed}
+                    isActive={
+                      location.pathname.startsWith('/master-data') ||
+                      location.pathname === '/settings' ||
+                      location.pathname === '/audit-trail'
+                    }
+                  >
+                    <NavItem
+                      to="/master-data/opd"
+                      icon={Building2}
+                      label="Master OPD"
+                      nested
+                      active={isActiveRoute('/master-data/opd')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                    <NavItem
+                      to="/master-data/devices"
+                      icon={MonitorSmartphone}
+                      label="Perangkat Kiosk"
+                      nested
+                      active={isActiveRoute('/master-data/devices')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                    <NavItem
+                      to="/master-data/admin"
+                      icon={UserCog}
+                      label="Akun Admin OPD"
+                      nested
+                      active={isActiveRoute('/master-data/admin')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                    <NavItem
+                      to="/master-data/spot-sync"
+                      icon={RefreshCw}
+                      label="Sinkronisasi SPOT"
+                      nested
+                      active={isActiveRoute('/master-data/spot-sync')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                    <NavItem
+                      to="/settings"
+                      icon={SlidersHorizontal}
+                      label="Jam Kiosk & Libur"
+                      nested
+                      active={isActiveRoute('/settings')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                    <NavItem
+                      to="/audit-trail"
+                      icon={History}
+                      label="Log Audit Sistem"
+                      nested
+                      active={isActiveRoute('/audit-trail')}
+                      isCollapsed={isCollapsed}
+                      isMobileOpen={isMobileOpen}
+                    />
+                  </NavDropdown>
+                </div>
+              )}
+            </>
           )}
         </nav>
 
